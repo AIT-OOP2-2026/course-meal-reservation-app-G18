@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>顧客編集</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='base-style.css') }}">
+</head>
+<body>
+    <h1>顧客を編集</h1>
+    <ul class="breadcrumb">
+        <li><a href="{{ url_for('index') }}">HOME</a></li>
+        <li><a href="{{ url_for('customer.list') }}">顧客一覧</a></li>
+        <li>顧客編集</li>
+    </ul>
+
+    {% if errors is defined and errors %}
+    <ul style="color: red;">
+        {% for error in errors %}
+        <li>{{ error }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% set values = form_data if form_data is defined and form_data is not none else customer %}
+    <form action="{{ url_for('customer.edit', customer_id=customer.id) }}" method="post">
+        <label>氏名: <input type="text" name="name" maxlength="50" value="{{ values.name }}" required></label><br>
+        <label>電話番号: <input type="tel" name="phone_number" maxlength="20" value="{{ values.phone_number }}" required></label><br>
+        <label>アレルギー: <input type="text" name="allergy" maxlength="200" value="{{ values.allergy }}"></label><br>
+        <label>備考: <textarea name="notes" maxlength="500">{{ values.notes }}</textarea></label><br>
+        <button type="submit">保存</button>
+    </form>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>データ一覧</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='base-style.css') }}">
+</head>
+<body>
+    <h1>{{ title }}</h1>
+    <ul class="breadcrumb">
+        <li><a href="{{ url_for('index') }}">HOME</a></li>
+        <li><a href="{{ url_for('customer.list') }}">顧客一覧</a></li>
+    </ul>
+
+    <a href="{{ url_for('customer.add') }}">新規顧客追加</a>
+    {% if items %}
+    <table>
+        <thead>
+            <tr>
+                <th>&nbsp;</th>
+                <th>氏名</th>
+                <th>電話番号</th>
+                <th>アレルギー</th>
+                <th>備考</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for customer in items %}
+            <tr>
+                <td><a href="{{ url_for('customer.edit', customer_id=customer.id) }}">編集</a></td>
+                <td>{{ customer.name }}</td>
+                <td>{{ customer.phone_number }}</td>
+                <td>{{ customer.allergy }}</td>
+                <td>{{ customer.notes }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p>登録されている顧客がありません</p>
+    {% endif %}
+</body>
+</html>

@@ -1,0 +1,58 @@
+name: Gemini AI Review
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+# Public リポジトリのため最小権限（コード読み取り＋PRコメント投稿のみ）に限定する
+permissions:
+  contents: read
+  pull-requests: write
+
+# 同じ PR へ連続 Push された場合は古い実行をキャンセルして無料枠の消費を抑える
+concurrency:
+  group: gemini-ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gemini-review:
+    name: Gemini 無料枠 AI レビュー
+    runs-on: ubuntu-latest
+    # Public リポジトリでの外部 PR 悪用・無料枠枯渇を防ぐため、同一リポかつメンバーのみ許可する
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+
+    steps:
+      - name: リポジトリをチェックアウト
+        uses: actions/checkout@v4
+        with:
+          # PR の base...head 差分を正確に取得するため履歴全体を取得する
+          fetch-depth: 0
+
+      - name: Python 環境をセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Gemini SDK（google-genai）をインストール
+        run: |
+          python -m pip install --upgrade pip
+          pip install --quiet "google-genai>=3.2.0"
+
+      # シェルインジェクション防止のため、PR タイトルや本文は必ず env 経由で Python へ渡す
+      - name: Gemini API 無料枠でレビューを実行
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python scripts/ai_review.py

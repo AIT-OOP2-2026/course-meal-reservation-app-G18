@@ -29,7 +29,6 @@ SQLite（Peewee ORM）と Flask を用いて、**顧客・コース料理・予�
 │   └── workflows/
 │       ├── ci.yml                       # GitHub Actions CI（構文・Ruff・unittest）
 │       └── ai-review.yml                # Gemini API 無料枠 AI レビュー（試験導入）
-├── .coderabbit.yaml                     # CodeRabbit 日本語レビュー設定（試験導入）
 ├── docs/
 │   ├── rules.md                         # チーム共通 AI・Git 開発ルール
 │   ├── db_course.md                     # DB 設計: Course
@@ -73,7 +72,6 @@ SQLite（Peewee ORM）と Flask を用いて、**顧客・コース料理・予�
 
 1. **GitHub Actions CI**（`.github/workflows/ci.yml`）: Python 構文チェック（`compileall`）、重大バグ検査（`ruff`）、自動テスト（`unittest`）
 2. **Gemini API 無料枠 AI レビュー**（`.github/workflows/ai-review.yml` / `scripts/ai_review.py`）: PR 差分を `docs/rules.md` と `docs/db_*.md` に照らし合わせて設計ズレを自動コメント（課金未連携の無料枠を使用）
-3. **CodeRabbit**（`.coderabbit.yaml` / Public 無料 GitHub App）: 日本語での PR 要約と行単位レビュー
 
 ### 開発ドキュメント
 - チーム共通 AI・Git 開発ルール: [docs/rules.md](docs/rules.md)

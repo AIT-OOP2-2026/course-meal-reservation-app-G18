@@ -1,4 +1,3 @@
-import re
 from flask import Blueprint, render_template, request, redirect, url_for
 from models import Customer
 from models.customer import (
@@ -11,7 +10,7 @@ from models.customer import (
 )
 
 # 電話番号の許可文字（半角数字と半角ハイフンのみ）
-PHONE_PATTERN = re.compile(r'^[0-9-]+$')
+ALLOWED_PHONE_CHARS = '0123456789-'
 
 # Blueprintの作成
 customer_bp = Blueprint('customer', __name__, url_prefix='/customers')
@@ -35,10 +34,11 @@ def _validate_phone_number(phone_number):
     if len(phone_number) > MAX_PHONE_LENGTH:
         errors.append(f'電話番号は{MAX_PHONE_LENGTH}文字以内で入力してください。')
 
-    # isdigit() は全角数字を許容するため、ASCII の半角数字と半角ハイフンのみに限定する
-    if not PHONE_PATTERN.fullmatch(phone_number):
-        errors.append('電話番号は半角数字と半角ハイフンのみで入力してください。')
-        return errors
+    # isdigit() は全角数字を許容するため、許可文字（半角数字と半角ハイフン）のみに限定する
+    for char in phone_number:
+        if char not in ALLOWED_PHONE_CHARS:
+            errors.append('電話番号は半角数字と半角ハイフンのみで入力してください。')
+            return errors
 
     digits = phone_number.replace('-', '')
     if not (PHONE_MIN_DIGITS <= len(digits) <= PHONE_MAX_DIGITS):

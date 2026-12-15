@@ -17,9 +17,12 @@ from typing import Any
 
 # 無料枠で利用可能な最新モデル（環境変数 GEMINI_REVIEW_MODEL で上書き可能）
 DEFAULT_MODEL = "gemini-4-hydrogen"
+# 無料枠の応答速度と精度のバランスを取るため思考レベルを medium に指定する
+DEFAULT_THINKING_LEVEL = "medium"
 MAX_DIFF_CHARS = 40_000
 MAX_DOC_CHARS = 25_000
-MAX_OUTPUT_TOKENS = 2_048
+# 思考トークン＋出力本文の合算上限（公式推奨の 32,768 とし思考途中での打ち切りを防ぐ）
+MAX_OUTPUT_TOKENS = 32_768
 HTTP_TIMEOUT_SECONDS = 30
 MAX_COMMENTS_PER_PAGE = 100
 
@@ -143,7 +146,10 @@ def request_gemini_review(
         system_instruction=SYSTEM_INSTRUCTION,
         input=prompt,
         store=False,
-        generation_config={"max_output_tokens": MAX_OUTPUT_TOKENS},
+        generation_config={
+            "max_output_tokens": MAX_OUTPUT_TOKENS,
+            "thinking_level": DEFAULT_THINKING_LEVEL,
+        },
     )
 
     review_text = (interaction.output_text or "").strip()

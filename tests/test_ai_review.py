@@ -116,12 +116,17 @@ class TestRequestGeminiReview(unittest.TestCase):
         )
 
         self.assertEqual(output, "レビュー結果です。")
+        self.assertGreaterEqual(ai_review.MAX_OUTPUT_TOKENS, 32_768)
+        self.assertEqual(ai_review.DEFAULT_THINKING_LEVEL, "medium")
         fake_client.interactions.create.assert_called_once_with(
             model="gemini-4-hydrogen",
             system_instruction=ai_review.SYSTEM_INSTRUCTION,
             input="テストプロンプト",
             store=False,
-            generation_config={"max_output_tokens": ai_review.MAX_OUTPUT_TOKENS},
+            generation_config={
+                "max_output_tokens": ai_review.MAX_OUTPUT_TOKENS,
+                "thinking_level": ai_review.DEFAULT_THINKING_LEVEL,
+            },
         )
 
     def test_raises_when_output_text_is_empty(self) -> None:

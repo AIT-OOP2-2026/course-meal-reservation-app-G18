@@ -6,6 +6,7 @@ on:
       - opened
       - synchronize
       - reopened
+      - ready_for_review
 
 # Public リポジトリのため最小権限（コード読み取り＋PRコメント投稿のみ）に限定する
 permissions:
@@ -21,11 +22,11 @@ jobs:
   gemini-review:
     name: Gemini 無料枠 AI レビュー
     runs-on: ubuntu-latest
-    # Public リポジトリでの外部 PR 悪用・無料枠枯渇を防ぐため、同一リポかつメンバーのみ許可する
+    # Public リポジトリでの外部・フォーク PR 悪用を防ぐため、同一リポジトリ内ブランチの非ドラフト PR のみ許可する
+    # （Organization メンバーの所属表示が Private の場合 author_association が NONE になるため使わない）
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+      !github.event.pull_request.draft
 
     steps:
       - name: リポジトリをチェックアウト

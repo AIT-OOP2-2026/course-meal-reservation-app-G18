@@ -5,6 +5,7 @@ from .customer import Customer
 from .product import Product
 from .order import Order
 from .course import Course
+from .reservation import Reservation
 
 # モデルのリストを定義しておくと、後でまとめて登録しやすくなります
 MODELS = [
@@ -13,7 +14,9 @@ MODELS = [
     Product,
     Order,
     Course,
+    Reservation,
 ]
+
 
 # データベースの初期化関数
 def initialize_database():

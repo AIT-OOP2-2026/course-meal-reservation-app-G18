@@ -1,24 +1,36 @@
-from peewee import Model, CharField, IntegerField, TextField
+from peewee import CharField, IntegerField, Model, TextField
 from .db import db
-
-# 区分の値。ルートや第11回の集計ではここから import して参照する
-CATEGORY_LUNCH = 'lunch'
-CATEGORY_DINNER = 'dinner'
-CATEGORY_OTHER = 'other'
 
 MAX_NAME_LENGTH = 50
 MAX_CATEGORY_LENGTH = 20
-MIN_PRICE = 0
-MAX_PRICE = 1_000_000
 MAX_DESCRIPTION_LENGTH = 500
+MIN_PRICE_PER_PERSON = 0
+MAX_PRICE_PER_PERSON = 1_000_000
+
+CATEGORY_LUNCH = "lunch"
+CATEGORY_DINNER = "dinner"
+CATEGORY_OTHER = "other"
+ALLOWED_CATEGORIES = (
+    CATEGORY_LUNCH,
+    CATEGORY_DINNER,
+    CATEGORY_OTHER,
+)
+CATEGORY_LABELS = {
+    CATEGORY_LUNCH: "ランチ",
+    CATEGORY_DINNER: "ディナー",
+    CATEGORY_OTHER: "その他",
+}
 
 
 class Course(Model):
-    # ランチ／ディナーでの同名展開があり得るため、コース名の重複は許容する
+    # ランチ・ディナーでの同名展開や改定を許容するため重複は許可する
     name = CharField(max_length=MAX_NAME_LENGTH, null=False, unique=False)
+    # 表記揺れを防ぐため区分は定数で定義された値のみを扱う
     category = CharField(max_length=MAX_CATEGORY_LENGTH, null=False)
-    price_per_person = IntegerField(null=False, default=MIN_PRICE)
-    description = TextField(null=False, default='')
+    # 第11回の売上集計（コース料金×人数）で参照する1人あたり料金
+    price_per_person = IntegerField(null=False, default=MIN_PRICE_PER_PERSON)
+    # 未入力時は空文字とし、最大文字数はアプリ側で検証する
+    description = TextField(null=False, default="")
 
     class Meta:
         database = db

@@ -28,7 +28,7 @@ flowchart LR
     PR["メンバーが PR を作成・更新"] --> CI["第1層: CI (ci.yml)<br/>構文・ruff・unittest"]
     PR --> Guard["第2層: 安全ガード<br/>(同一リポ & 非ドラフトPR)"]
     Guard --> Script["scripts/ai_review.py<br/>PR差分 + docs/rules.md + docs/db_*.md"]
-    Script --> Gemini["Gemini API 無料枠<br/>(gemini-4-hydrogen / store=False)"]
+    Script --> Gemini["Gemini API 無料枠<br/>(gemini-3.5-flash-lite / store=False)"]
     Gemini --> Comment1["PRコメント投稿/上書き更新<br/>(コード変更権限なし)"]
     CI --> Human["リーダーが最終確認してマージ"]
     Comment1 --> Human
@@ -37,9 +37,10 @@ flowchart LR
 ### 第 2 層（Gemini API 無料枠レビュー）の細かい仕組み
 1. **トリガー**: `pull_request`（`opened` / `synchronize` / `reopened` / `ready_for_review`）で起動。
 2. **安全ガード**: 同一リポジトリ内ブランチ（`head.repo.full_name == github.repository`）かつ非ドラフト（`!draft`）の PR のみ実行。Organization メンバーの所属表示が Private の場合 `author_association` は `NONE` になるため使用せず、このリポジトリへ Push 権限を持つメンバーが作成したブランチかどうかで判定する。
-3. **コンテキスト収集**: `git diff`（長すぎる場合は上限文字数で安全に切り詰め）に加えて、`docs/rules.md` と `docs/db_*.md` を自動で読み込み、Gemini（`gemini-4-hydrogen`、`google-genai` SDK の Interactions API、`store=False`、`thinking_level="medium"`、`max_output_tokens=32768`）へ渡す。
-4. **コメントの上書き更新**: HTML マーカー（`<!-- gemini-ai-review -->`）を使い、同じ PR に追加 Push したときは新規コメントを乱立させず既存の AI レビューコメントを最新内容へ上書き更新する。
-5. **未設定時の安全スキップ**: `GEMINI_API_KEY` がまだ GitHub Secrets に登録されていない場合は、PR を赤いエラーで止めずに案内ログを出してスキップする。
+3. **コンテキスト収集**: `git diff`（長すぎる場合は上限文字数で安全に切り詰め）に加えて、`docs/rules.md` と `docs/db_*.md` を自動で読み込み、Gemini の軽量高速モデル（`gemini-3.5-flash-lite`、`google-genai` SDK の Interactions API、`store=False`、`thinking_level="low"`、`max_output_tokens=32768`）へ渡す（環境変数 `GEMINI_REVIEW_MODEL` で変更可）。
+4. **一時混雑（503）・タイムアウト時の短時間リトライと安全スキップ**: SDK 側の内部リトライを無効化（`attempts=1`）して二重リトライを防いだうえで、1 試行あたり 60 秒でタイムアウトを区切り、一時混雑（HTTP `503`）またはタイムアウト時は 15 秒待機して最大 2 回まで試行する（再試行は 1 回、合計最大約 2 分 15 秒）。2 回とも応答が得られない場合は、PR マージやチーム開発を止めないよう `::warning::` 付きで理由をログ出力し、既存の AI レビューコメントを「最新コミット（SHA）は一時混雑のためレビューできなかった」旨の表示へ上書きしたうえで終了コード `0` でスキップする（前回コミットのレビュー内容が最新の結果に見える誤解を防ぐため）（認証エラーや `429` 上限超過などの設定・不具合エラーは隠さず即失敗させる）。
+5. **コメントの上書き更新**: HTML マーカー（`<!-- gemini-ai-review -->`）を使い、同じ PR に追加 Push したときは新規コメントを乱立させず既存の AI レビューコメントを最新内容へ上書き更新する。
+6. **未設定時の安全スキップ**: `GEMINI_API_KEY` がまだ GitHub Secrets に登録されていない場合は、PR を赤いエラーで止めずに案内ログを出してスキップする。
 
 ---
 

@@ -8,22 +8,44 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-# 無料枠で利用可能な最新モデル（環境変数 GEMINI_REVIEW_MODEL で上書き可能）
-DEFAULT_MODEL = "gemini-4-hydrogen"
-# 無料枠の応答速度と精度のバランスを取るため思考レベルを medium に指定する
-DEFAULT_THINKING_LEVEL = "medium"
+# 無料枠で最速応答が期待できる軽量モデル（環境変数 GEMINI_REVIEW_MODEL で上書き可能）
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+# 応答速度を優先しつつ設計書突合精度を保つため思考レベルを low に指定する（Gemini 3.5/3.8/4 全世代で有効）
+DEFAULT_THINKING_LEVEL = "low"
 MAX_DIFF_CHARS = 40_000
 MAX_DOC_CHARS = 25_000
 # 思考トークン＋出力本文の合算上限（公式推奨の 32,768 とし思考途中での打ち切りを防ぐ）
 MAX_OUTPUT_TOKENS = 32_768
 HTTP_TIMEOUT_SECONDS = 30
+# 軽量モデルの応答を十分許容しつつ、混雑時に長時間待たせない 1 試行あたり上限
+GEMINI_REQUEST_TIMEOUT_SECONDS = 60
+MILLISECONDS_PER_SECOND = 1_000
+# SDK 側の内部リトライは 1 回（再試行なし）に固定し、本スクリプト側の待機・再試行と二重化しない
+SDK_RETRY_ATTEMPTS = 1
+# 503 混雑・タイムアウト時の再試行前待機秒数（初回失敗後 15 秒待機して 2 回目まで試行、合計最大 約 2 分 15 秒）
+RETRY_WAIT_SECONDS = (15,)
+RETRYABLE_HTTP_STATUS_CODES = frozenset({503})
+TIMEOUT_EXCEPTION_NAMES = frozenset(
+    {
+        "APITimeoutError",
+        "ReadTimeout",
+        "ConnectTimeout",
+        "PoolTimeout",
+        "TimeoutException",
+    }
+)
+ERROR_CODE_PATTERN = re.compile(r"Error code:\s*(\d{3})")
+MAX_ERROR_LOG_CHARS = 300
 MAX_COMMENTS_PER_PAGE = 100
 
 COMMENT_MARKER = "<!-- gemini-ai-review -->"
@@ -128,29 +150,109 @@ def build_review_prompt(
     )
 
 
+class TransientGeminiUnavailableError(RuntimeError):
+    """Gemini API の一時混雑（503）またはタイムアウトが上限試行回数を超えて継続した例外。"""
+
+
+def _extract_status_code(exc: Exception) -> int | None:
+    """SDK 例外から HTTP ステータスコードを抽出する。取得できない場合は None を返す。"""
+    for attr_name in ("status_code", "code"):
+        value = getattr(exc, attr_name, None)
+        if isinstance(value, int):
+            return value
+
+    response = getattr(exc, "response", None)
+    response_status = getattr(response, "status_code", None)
+    if isinstance(response_status, int):
+        return response_status
+
+    match = ERROR_CODE_PATTERN.search(str(exc))
+    if match:
+        return int(match.group(1))
+    return None
+
+
+def _is_retryable_gemini_error(exc: Exception) -> bool:
+    """一時的な高負荷（HTTP 503）または通信タイムアウトのみ再試行対象と判定する。"""
+    status_code = _extract_status_code(exc)
+    if status_code in RETRYABLE_HTTP_STATUS_CODES:
+        return True
+    if isinstance(exc, TimeoutError):
+        return True
+    if type(exc).__name__ in TIMEOUT_EXCEPTION_NAMES:
+        return True
+
+    cause = exc.__cause__
+    if isinstance(cause, Exception):
+        return _is_retryable_gemini_error(cause)
+    return False
+
+
+def _create_gemini_client(api_key: str) -> Any:
+    """SDK 側の内部リトライを無効化した Gemini クライアントを生成する。"""
+    # テスト時や未導入環境でのインポート失敗を避けるため、実行時に SDK を読み込む
+    from google import genai
+    from google.genai import types
+
+    http_options = types.HttpOptions(
+        timeout=GEMINI_REQUEST_TIMEOUT_SECONDS * MILLISECONDS_PER_SECOND,
+        retry_options=types.HttpRetryOptions(attempts=SDK_RETRY_ATTEMPTS),
+    )
+    return genai.Client(api_key=api_key, http_options=http_options)
+
+
 def request_gemini_review(
     prompt: str,
     api_key: str,
     model: str = DEFAULT_MODEL,
     client: Any | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
 ) -> str:
     """Gemini API（Interactions API）へレビューを依頼し、生成テキストを返す。"""
     if client is None:
-        # テスト時や未導入環境でのインポート失敗を避けるため、実行時に SDK を読み込む
-        from google import genai
+        client = _create_gemini_client(api_key=api_key)
 
-        client = genai.Client(api_key=api_key)
-
-    interaction = client.interactions.create(
-        model=model,
-        system_instruction=SYSTEM_INSTRUCTION,
-        input=prompt,
-        store=False,
-        generation_config={
-            "max_output_tokens": MAX_OUTPUT_TOKENS,
-            "thinking_level": DEFAULT_THINKING_LEVEL,
-        },
-    )
+    total_attempts = len(RETRY_WAIT_SECONDS) + 1
+    interaction: Any = None
+    for attempt_index in range(total_attempts):
+        print(
+            f"Gemini API へレビューを依頼します "
+            f"(model={model}, attempt={attempt_index + 1}/{total_attempts}, "
+            f"timeout={GEMINI_REQUEST_TIMEOUT_SECONDS}s)...",
+            flush=True,
+        )
+        try:
+            interaction = client.interactions.create(
+                model=model,
+                system_instruction=SYSTEM_INSTRUCTION,
+                input=prompt,
+                store=False,
+                generation_config={
+                    "max_output_tokens": MAX_OUTPUT_TOKENS,
+                    "thinking_level": DEFAULT_THINKING_LEVEL,
+                },
+                timeout=GEMINI_REQUEST_TIMEOUT_SECONDS,
+            )
+            break
+        except Exception as exc:
+            # 認証エラーや 429 上限到達など 503・タイムアウト以外は隠さず即失敗させる
+            if not _is_retryable_gemini_error(exc):
+                raise
+            error_summary = str(exc)[:MAX_ERROR_LOG_CHARS]
+            if attempt_index >= len(RETRY_WAIT_SECONDS):
+                raise TransientGeminiUnavailableError(
+                    f"Gemini API の一時混雑またはタイムアウトが継続しました "
+                    f"(model={model}, attempts={total_attempts}, "
+                    f"timeout={GEMINI_REQUEST_TIMEOUT_SECONDS}s, error={error_summary})"
+                ) from exc
+            wait_seconds = RETRY_WAIT_SECONDS[attempt_index]
+            print(
+                f"Gemini API が一時的に混雑またはタイムアウトしました "
+                f"(model={model}, attempt={attempt_index + 1}/{total_attempts}, "
+                f"error={error_summary})。{wait_seconds} 秒待機して再試行します。",
+                flush=True,
+            )
+            sleep_fn(wait_seconds)
 
     review_text = (interaction.output_text or "").strip()
     if not review_text:
@@ -170,6 +272,24 @@ def format_review_comment(review_body: str, model: str) -> str:
         "---\n"
         f"_使用モデル: `{model}`（無料枠 / `store=False`）_\n"
         "_※ 本機能は無料枠を使った試験導入（お試し運用）中です。指摘は下見（1 次チェック）として確認し、最終判断は人間（リーダー）が行ってください。_\n"
+    )
+
+
+def format_skipped_comment(head_sha: str, model: str, reason: str) -> str:
+    """一時混雑でレビューできなかった旨を示すマーカー付き PR コメント本文を整形する。"""
+    # 前回コミットのレビュー内容が最新コミットの結果だと誤解されないよう、旧内容を残さず置き換える
+    return (
+        f"{COMMENT_MARKER}\n"
+        "## Gemini 無料枠 AI レビュー（設計書・ルール突合 / 試験導入）\n\n"
+        "> [!WARNING]\n"
+        f"> 最新コミット `{head_sha}` は、Gemini API 無料枠の一時混雑またはタイムアウトのため"
+        "AI レビューできませんでした（コード側のエラーではありません）。\n"
+        "> 以前のコミットに対する AI レビュー内容は、最新の差分と食い違う可能性があるため削除しました。"
+        "再レビューが必要な場合は追加 Push するか、Actions から再実行してください。\n\n"
+        f"理由: `{reason}`\n\n"
+        "---\n"
+        f"_使用モデル: `{model}`（無料枠 / `store=False`）_\n"
+        "_※ 本機能は無料枠を使った試験導入（お試し運用）中です。マージ判断は CI の Python チェックと人間（リーダー）のレビューで行ってください。_\n"
     )
 
 
@@ -241,7 +361,8 @@ def main() -> int:
         print(
             "GEMINI_API_KEY が未設定のため、Gemini AI レビューをスキップしました。"
             "有効化する場合は Google AI Studio（Free Tier）でキーを発行し、"
-            "Repository Secrets に GEMINI_API_KEY を登録してください。"
+            "Repository Secrets に GEMINI_API_KEY を登録してください。",
+            flush=True,
         )
         return 0
 
@@ -256,7 +377,7 @@ def main() -> int:
 
     diff_text = get_pr_diff(base_sha=base_sha, head_sha=head_sha)
     if not diff_text.strip():
-        print("レビュー対象の差分が空のためスキップしました。")
+        print("レビュー対象の差分が空のためスキップしました。", flush=True)
         return 0
 
     project_context = load_project_context(Path.cwd())
@@ -266,7 +387,24 @@ def main() -> int:
         project_context=project_context,
         diff_text=diff_text,
     )
-    review_text = request_gemini_review(prompt=prompt, api_key=api_key, model=model)
+    try:
+        review_text = request_gemini_review(prompt=prompt, api_key=api_key, model=model)
+    except TransientGeminiUnavailableError as exc:
+        # 外部無料枠 API の一時混雑・タイムアウトで PR マージやチーム開発を止めないよう理由を明記してスキップする
+        print(f"::warning::{exc}", flush=True)
+        skipped_url = upsert_pr_comment(
+            repo=repo,
+            pr_number=pr_number,
+            token=github_token,
+            body=format_skipped_comment(head_sha=head_sha, model=model, reason=str(exc)),
+        )
+        print(
+            "Gemini API 無料枠の一時混雑またはタイムアウトのため、今回の AI レビューをスキップしました"
+            f"（コード側のエラーではありません。PR コメントをスキップ表示へ更新しました: {skipped_url}）。"
+            "CI の Python チェックと人間レビューでマージ判断を行ってください。",
+            flush=True,
+        )
+        return 0
     comment_body = format_review_comment(review_body=review_text, model=model)
     comment_url = upsert_pr_comment(
         repo=repo,
@@ -274,7 +412,7 @@ def main() -> int:
         token=github_token,
         body=comment_body,
     )
-    print(f"Gemini AI レビューコメントを反映しました: {comment_url}")
+    print(f"Gemini AI レビューコメントを反映しました: {comment_url}", flush=True)
     return 0
 
 

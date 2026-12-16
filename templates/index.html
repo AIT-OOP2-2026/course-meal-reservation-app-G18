@@ -2,15 +2,16 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <title>注文管理システム</title>
+    <title>コース料理 店舗予約管理アプリ</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='base-style.css') }}">
 </head>
 <body>
-    <h1>注文管理システム</h1>
+    <h1>コース料理 店舗予約管理アプリ</h1>
     <ul>
-      <li><a href="{{ url_for('user.list') }}">ユーザー（顧客）</a></li>
-      <li><a href="{{ url_for('product.list') }}">製品</a></li>
-      <li><a href="{{ url_for('order.list') }}">注文</a></li>
+      <li><a href="{{ url_for('customer.list') }}">顧客</a></li>
+      <li><a href="{{ url_for('course.list') }}">コース料理</a></li>
+      <!-- 予約画面（routes/reservation.py）未実装のため、リンク先は暫定で order.list を維持する -->
+      <li><a href="{{ url_for('order.list') }}">予約</a></li>
     </ul>
 </body>
 </html>

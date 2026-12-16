@@ -4,6 +4,7 @@ from .user import User
 from .customer import Customer
 from .product import Product
 from .order import Order
+from .course import Course
 
 # モデルのリストを定義しておくと、後でまとめて登録しやすくなります
 MODELS = [
@@ -11,6 +12,7 @@ MODELS = [
     Customer,
     Product,
     Order,
+    Course,
 ]
 
 # データベースの初期化関数

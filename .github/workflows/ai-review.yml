@@ -22,6 +22,8 @@ jobs:
   gemini-review:
     name: Gemini 無料枠 AI レビュー
     runs-on: ubuntu-latest
+    # 503 混雑時の自動リトライ（最大 3 回）を含めても長時間滞留しないよう安全上限を設ける
+    timeout-minutes: 15
     # Public リポジトリでの外部・フォーク PR 悪用を防ぐため、同一リポジトリ内ブランチの非ドラフト PR のみ許可する
     # （Organization メンバーの所属表示が Private の場合 author_association が NONE になるため使わない）
     if: >-

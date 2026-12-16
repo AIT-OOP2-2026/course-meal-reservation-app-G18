@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +27,16 @@ MAX_DOC_CHARS = 25_000
 # 思考トークン＋出力本文の合算上限（公式推奨の 32,768 とし思考途中での打ち切りを防ぐ）
 MAX_OUTPUT_TOKENS = 32_768
 HTTP_TIMEOUT_SECONDS = 30
+# 正常時（16〜79秒）を余裕をもって許容しつつ、混雑時の無制限な待機を防ぐ 1 試行あたり上限
+GEMINI_REQUEST_TIMEOUT_SECONDS = 120
+# 503 混雑・タイムアウト時の再試行前待機秒数（初回失敗後 60 秒 → 2 回目失敗後 120 秒、計最大 3 回試行）
+RETRY_WAIT_SECONDS = (60, 120)
+RETRYABLE_HTTP_STATUS_CODES = frozenset({503})
+TIMEOUT_EXCEPTION_NAMES = frozenset(
+    {"ReadTimeout", "ConnectTimeout", "PoolTimeout", "TimeoutException"}
+)
+ERROR_CODE_PATTERN = re.compile(r"Error code:\s*(\d{3})")
+MAX_ERROR_LOG_CHARS = 300
 MAX_COMMENTS_PER_PAGE = 100
 
 COMMENT_MARKER = "<!-- gemini-ai-review -->"
@@ -128,11 +141,40 @@ def build_review_prompt(
     )
 
 
+def _extract_status_code(exc: Exception) -> int | None:
+    """SDK 例外から HTTP ステータスコードを抽出する。取得できない場合は None を返す。"""
+    for attr_name in ("status_code", "code"):
+        value = getattr(exc, attr_name, None)
+        if isinstance(value, int):
+            return value
+
+    response = getattr(exc, "response", None)
+    response_status = getattr(response, "status_code", None)
+    if isinstance(response_status, int):
+        return response_status
+
+    match = ERROR_CODE_PATTERN.search(str(exc))
+    if match:
+        return int(match.group(1))
+    return None
+
+
+def _is_retryable_gemini_error(exc: Exception) -> bool:
+    """一時的な高負荷（HTTP 503）または通信タイムアウトのみ再試行対象と判定する。"""
+    status_code = _extract_status_code(exc)
+    if status_code in RETRYABLE_HTTP_STATUS_CODES:
+        return True
+    if isinstance(exc, TimeoutError):
+        return True
+    return type(exc).__name__ in TIMEOUT_EXCEPTION_NAMES
+
+
 def request_gemini_review(
     prompt: str,
     api_key: str,
     model: str = DEFAULT_MODEL,
     client: Any | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
 ) -> str:
     """Gemini API（Interactions API）へレビューを依頼し、生成テキストを返す。"""
     if client is None:
@@ -141,16 +183,34 @@ def request_gemini_review(
 
         client = genai.Client(api_key=api_key)
 
-    interaction = client.interactions.create(
-        model=model,
-        system_instruction=SYSTEM_INSTRUCTION,
-        input=prompt,
-        store=False,
-        generation_config={
-            "max_output_tokens": MAX_OUTPUT_TOKENS,
-            "thinking_level": DEFAULT_THINKING_LEVEL,
-        },
-    )
+    total_attempts = len(RETRY_WAIT_SECONDS) + 1
+    interaction: Any = None
+    for attempt_index in range(total_attempts):
+        try:
+            interaction = client.interactions.create(
+                model=model,
+                system_instruction=SYSTEM_INSTRUCTION,
+                input=prompt,
+                store=False,
+                generation_config={
+                    "max_output_tokens": MAX_OUTPUT_TOKENS,
+                    "thinking_level": DEFAULT_THINKING_LEVEL,
+                },
+                timeout=GEMINI_REQUEST_TIMEOUT_SECONDS,
+            )
+            break
+        except Exception as exc:
+            # 認証エラーや 429 上限到達など 503・タイムアウト以外は隠さず即失敗させる
+            if not _is_retryable_gemini_error(exc) or attempt_index >= len(RETRY_WAIT_SECONDS):
+                raise
+            wait_seconds = RETRY_WAIT_SECONDS[attempt_index]
+            error_summary = str(exc)[:MAX_ERROR_LOG_CHARS]
+            print(
+                f"Gemini API が一時的に混雑またはタイムアウトしました "
+                f"(model={model}, attempt={attempt_index + 1}/{total_attempts}, "
+                f"error={error_summary})。{wait_seconds} 秒待機して再試行します。"
+            )
+            sleep_fn(wait_seconds)
 
     review_text = (interaction.output_text or "").strip()
     if not review_text:

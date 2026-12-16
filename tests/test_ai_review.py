@@ -127,6 +127,7 @@ class TestRequestGeminiReview(unittest.TestCase):
                 "max_output_tokens": ai_review.MAX_OUTPUT_TOKENS,
                 "thinking_level": ai_review.DEFAULT_THINKING_LEVEL,
             },
+            timeout=ai_review.GEMINI_REQUEST_TIMEOUT_SECONDS,
         )
 
     def test_raises_when_output_text_is_empty(self) -> None:
@@ -142,6 +143,95 @@ class TestRequestGeminiReview(unittest.TestCase):
                 api_key="dummy-key",
                 client=fake_client,
             )
+
+    def test_retries_on_503_error_and_succeeds_on_second_attempt(self) -> None:
+        class FakeServiceUnavailableError(Exception):
+            status_code = 503
+
+        fake_client = mock.MagicMock()
+        fake_client.interactions.create.side_effect = [
+            FakeServiceUnavailableError("Error code: 503 - high demand"),
+            SimpleNamespace(output_text="再試行で成功しました。", status="completed"),
+        ]
+        waits: list[float] = []
+
+        output = ai_review.request_gemini_review(
+            prompt="テストプロンプト",
+            api_key="dummy-key",
+            client=fake_client,
+            sleep_fn=waits.append,
+        )
+
+        self.assertEqual(output, "再試行で成功しました。")
+        self.assertEqual(fake_client.interactions.create.call_count, 2)
+        self.assertEqual(waits, [ai_review.RETRY_WAIT_SECONDS[0]])
+
+    def test_retries_on_timeout_and_succeeds_on_third_attempt(self) -> None:
+        class ReadTimeout(Exception):
+            pass
+
+        fake_client = mock.MagicMock()
+        fake_client.interactions.create.side_effect = [
+            ReadTimeout("timed out"),
+            TimeoutError("timed out again"),
+            SimpleNamespace(output_text="3回目で成功しました。", status="completed"),
+        ]
+        waits: list[float] = []
+
+        output = ai_review.request_gemini_review(
+            prompt="テストプロンプト",
+            api_key="dummy-key",
+            client=fake_client,
+            sleep_fn=waits.append,
+        )
+
+        self.assertEqual(output, "3回目で成功しました。")
+        self.assertEqual(fake_client.interactions.create.call_count, 3)
+        self.assertEqual(waits, list(ai_review.RETRY_WAIT_SECONDS))
+
+    def test_raises_after_exhausting_503_retries(self) -> None:
+        err = RuntimeError(
+            "Error code: 503 - {'error': {'code': 'service_unavailable'}}"
+        )
+        fake_client = mock.MagicMock()
+        fake_client.interactions.create.side_effect = [err, err, err]
+        waits: list[float] = []
+
+        with self.assertRaises(RuntimeError) as ctx:
+            ai_review.request_gemini_review(
+                prompt="テストプロンプト",
+                api_key="dummy-key",
+                client=fake_client,
+                sleep_fn=waits.append,
+            )
+
+        self.assertIs(ctx.exception, err)
+        self.assertEqual(fake_client.interactions.create.call_count, 3)
+        self.assertEqual(waits, list(ai_review.RETRY_WAIT_SECONDS))
+
+    def test_does_not_retry_non_503_errors(self) -> None:
+        class FakeQuotaError(Exception):
+            status_code = 429
+
+        for non_retryable in (
+            FakeQuotaError("Error code: 429 - quota exceeded"),
+            ValueError("bad request"),
+        ):
+            with self.subTest(error=type(non_retryable).__name__):
+                fake_client = mock.MagicMock()
+                fake_client.interactions.create.side_effect = non_retryable
+                waits: list[float] = []
+
+                with self.assertRaises(type(non_retryable)):
+                    ai_review.request_gemini_review(
+                        prompt="テストプロンプト",
+                        api_key="dummy-key",
+                        client=fake_client,
+                        sleep_fn=waits.append,
+                    )
+
+                self.assertEqual(fake_client.interactions.create.call_count, 1)
+                self.assertEqual(waits, [])
 
 
 class TestUpsertPrComment(unittest.TestCase):

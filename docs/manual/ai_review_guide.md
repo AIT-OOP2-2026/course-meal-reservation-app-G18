@@ -38,8 +38,9 @@ flowchart LR
 1. **トリガー**: `pull_request`（`opened` / `synchronize` / `reopened` / `ready_for_review`）で起動。
 2. **安全ガード**: 同一リポジトリ内ブランチ（`head.repo.full_name == github.repository`）かつ非ドラフト（`!draft`）の PR のみ実行。Organization メンバーの所属表示が Private の場合 `author_association` は `NONE` になるため使用せず、このリポジトリへ Push 権限を持つメンバーが作成したブランチかどうかで判定する。
 3. **コンテキスト収集**: `git diff`（長すぎる場合は上限文字数で安全に切り詰め）に加えて、`docs/rules.md` と `docs/db_*.md` を自動で読み込み、Gemini（`gemini-4-hydrogen`、`google-genai` SDK の Interactions API、`store=False`、`thinking_level="medium"`、`max_output_tokens=32768`）へ渡す。
-4. **コメントの上書き更新**: HTML マーカー（`<!-- gemini-ai-review -->`）を使い、同じ PR に追加 Push したときは新規コメントを乱立させず既存の AI レビューコメントを最新内容へ上書き更新する。
-5. **未設定時の安全スキップ**: `GEMINI_API_KEY` がまだ GitHub Secrets に登録されていない場合は、PR を赤いエラーで止めずに案内ログを出してスキップする。
+4. **一時混雑（503）時の自動リトライ**: 1 試行あたり 120 秒でタイムアウトを区切り、Gemini 無料枠の一時的な高負荷（HTTP `503`）またはタイムアウト発生時のみ 60 秒 → 120 秒待機して最大 3 回まで自動再試行する（認証エラーや `429` 上限超過などは隠さず即失敗させる）。
+5. **コメントの上書き更新**: HTML マーカー（`<!-- gemini-ai-review -->`）を使い、同じ PR に追加 Push したときは新規コメントを乱立させず既存の AI レビューコメントを最新内容へ上書き更新する。
+6. **未設定時の安全スキップ**: `GEMINI_API_KEY` がまだ GitHub Secrets に登録されていない場合は、PR を赤いエラーで止めずに案内ログを出してスキップする。
 
 ---
 

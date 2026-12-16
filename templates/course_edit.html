@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>コース料理編集</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='base-style.css') }}">
+</head>
+<body>
+    <h1>コース料理を編集</h1>
+    <ul class="breadcrumb">
+        <li><a href="{{ url_for('index') }}">HOME</a></li>
+        <li><a href="{{ url_for('course.list') }}">コース料理一覧</a></li>
+        <li>コース編集</li>
+    </ul>
+    {% if error %}
+    <p class="error">{{ error }}</p>
+    {% endif %}
+    <form action="{{ url_for('course.edit', course_id=course.id) }}" method="post">
+        <label>コース名: <input type="text" name="name" maxlength="{{ max_name_length }}" value="{{ form_data.get('name', course.name) }}" required></label><br>
+        <label>区分:
+            <select name="category" required>
+                {% set current_category = form_data.get('category', course.category) %}
+                {% for cat in allowed_categories %}
+                <option value="{{ cat }}"{% if current_category == cat %} selected{% endif %}>{{ category_labels.get(cat, cat) }}</option>
+                {% endfor %}
+            </select>
+        </label><br>
+        <label>1人あたり料金: <input type="number" step="1" min="{{ min_price }}" max="{{ max_price }}" name="price_per_person" value="{{ form_data.get('price_per_person', course.price_per_person) }}" required></label><br>
+        <label>内容メモ: <textarea name="description" maxlength="{{ max_description_length }}">{{ form_data.get('description', course.description) }}</textarea></label><br>
+        <button type="submit">保存</button>
+    </form>
+</body>
+</html>

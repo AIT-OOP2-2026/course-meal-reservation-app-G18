@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ title }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='base-style.css') }}">
+</head>
+<body>
+    <h1>{{ title }}</h1>
+    <ul class="breadcrumb">
+        <li><a href="{{ url_for('index') }}">HOME</a></li>
+        <li><a href="{{ url_for('course.list') }}">コース料理一覧</a></li>
+    </ul>
+    <a href="{{ url_for('course.add') }}">新規コース追加</a>
+    {% if items %}
+    <table>
+        <thead>
+            <tr>
+                <th>&nbsp;</th>
+                <th>コース名</th>
+                <th>区分</th>
+                <th>1人あたり料金</th>
+                <th>内容メモ</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for course in items %}
+            <tr>
+                <td><a href="{{ url_for('course.edit', course_id=course.id) }}">編集</a></td>
+                <td>{{ course.name }}</td>
+                <td>{{ category_labels.get(course.category, course.category) }}</td>
+                <td>{{ course.price_per_person }}</td>
+                <td>{{ course.description }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p>登録されているコース料理はありません。</p>
+    {% endif %}
+</body>
+</html>

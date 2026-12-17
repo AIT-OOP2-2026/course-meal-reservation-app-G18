@@ -10,8 +10,7 @@
     <ul>
       <li><a href="{{ url_for('customer.list') }}">顧客</a></li>
       <li><a href="{{ url_for('course.list') }}">コース料理</a></li>
-      <!-- 予約画面（routes/reservation.py）未実装のため、リンク先は暫定で order.list を維持する -->
-      <li><a href="{{ url_for('order.list') }}">予約</a></li>
+      <li><a href="{{ url_for('reservation.list') }}">予約</a></li>
     </ul>
 </body>
 </html>

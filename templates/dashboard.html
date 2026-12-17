@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>店舗予約・売上管理 - ダッシュボード</title>
+  <!-- グラフ描画用ライブラリ (Chart.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      background-color: #f4f6f9;
+      color: #333;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* 左サイドバー */
+    .sidebar {
+      width: 240px;
+      background-color: #ffffff;
+      border-right: 1px solid #dcdfe6;
+      padding: 24px 20px;
+      flex-shrink: 0;
+    }
+
+    .sidebar h1 {
+      font-size: 20px;
+      font-weight: bold;
+      margin-bottom: 24px;
+      color: #111;
+    }
+
+    .nav-single {
+      margin-bottom: 20px;
+    }
+
+    .nav-single a {
+      text-decoration: none;
+      color: #222;
+      font-size: 14px;
+      font-weight: bold;
+      display: block;
+      padding: 6px 8px;
+      border-radius: 4px;
+      transition: background-color 0.2s;
+    }
+
+    .nav-single a:hover {
+      background-color: #f0f2f5;
+      color: #000;
+    }
+
+    .nav-group {
+      margin-bottom: 20px;
+    }
+
+    .nav-group-title {
+      font-size: 14px;
+      font-weight: bold;
+      color: #222;
+      margin-bottom: 8px;
+    }
+
+    .nav-list {
+      list-style: none;
+      padding-left: 10px;
+    }
+
+    .nav-list li {
+      margin-bottom: 8px;
+    }
+
+    .nav-list a {
+      text-decoration: none;
+      color: #444;
+      font-size: 14px;
+      display: block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      transition: background-color 0.2s;
+    }
+
+    .nav-list a:hover {
+      background-color: #f0f2f5;
+      color: #000;
+    }
+
+    /* メインコンテンツエリア */
+    .main-content {
+      flex: 1;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* 期間切り替えボタンバー */
+    .toolbar {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toolbar-label {
+      font-size: 13px;
+      color: #555;
+      margin-right: 4px;
+    }
+
+    .period-btn-group {
+      display: inline-flex;
+      border: 1px solid #cfd8dc;
+      border-radius: 6px;
+      overflow: hidden;
+      background-color: #fff;
+    }
+
+    .period-btn {
+      padding: 7px 16px;
+      font-size: 13px;
+      border: none;
+      background-color: #ffffff;
+      color: #444;
+      cursor: pointer;
+      transition: background-color 0.2s, color 0.2s;
+    }
+
+    .period-btn:not(:last-child) {
+      border-right: 1px solid #cfd8dc;
+    }
+
+    .period-btn:hover {
+      background-color: #f0f4f8;
+    }
+
+    .period-btn.active {
+      background-color: #4da3d4;
+      color: #ffffff;
+      font-weight: bold;
+    }
+
+    /* カード共通スタイル */
+    .card {
+      background-color: #ffffff;
+      border: 1px solid #dcdfe6;
+      border-radius: 4px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: bold;
+      color: #111;
+    }
+
+    .legend-badges {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-weight: bold;
+    }
+
+    .badge-past {
+      background-color: #e8f4fd;
+      color: #1d72b8;
+    }
+
+    .badge-reserved {
+      background-color: #e8f5e9;
+      color: #2e7d32;
+    }
+
+    .badge-future {
+      background-color: #fff3e0;
+      color: #e65100;
+    }
+
+    /* グラフコンテナ */
+    .chart-container {
+      position: relative;
+      height: 300px;
+      width: 100%;
+    }
+
+    @media (max-width: 900px) {
+      body {
+        flex-direction: column;
+      }
+      .sidebar {
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid #dcdfe6;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 左サイドバー -->
+  <aside class="sidebar">
+    <h1>店舗予約・売上管理</h1>
+
+    <div class="nav-single">
+      <a href="/">トップページ</a>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-group-title">予約管理</div>
+      <ul class="nav-list">
+        <li><a href="/reservations/add">新規予約登録</a></li>
+        <li><a href="/reservations">予約一覧</a></li>
+      </ul>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-group-title">顧客情報</div>
+      <ul class="nav-list">
+        <li><a href="/customers/add">新規顧客登録</a></li>
+        <li><a href="/customers">顧客一覧</a></li>
+      </ul>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-group-title">コース料理情報</div>
+      <ul class="nav-list">
+        <li><a href="/courses/add">新規コース登録</a></li>
+        <li><a href="/courses">コース一覧</a></li>
+      </ul>
+    </div>
+  </aside>
+
+  <!-- メインコンテンツ -->
+  <main class="main-content">
+
+    <!-- 期間切り替えボタン -->
+    <div class="toolbar">
+      <span class="toolbar-label">表示期間：</span>
+      <div class="period-btn-group">
+        <button class="period-btn" data-period="month">月</button>
+        <button class="period-btn" data-period="year">年</button>
+        <button class="period-btn active" data-period="all">全期間</button>
+      </div>
+    </div>
+
+    <!-- 上段：売上金額（折れ線グラフ1本・未来は色変更） -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">売上金額（実績・予測）</h2>
+        <div class="legend-badges">
+          <span class="badge badge-past">実績</span>
+          <span class="badge badge-future">予測</span>
+        </div>
+      </div>
+      <div class="chart-container">
+        <canvas id="salesLineChart"></canvas>
+      </div>
+    </section>
+
+    <!-- 下段：来客数・予約数（過去は左に青のみ、未来は左に緑・右にオレンジ） -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">来客数・予約数</h2>
+        <div class="legend-badges">
+          <span class="badge badge-past">過去：実績（青）</span>
+          <span class="badge badge-reserved">未来：予約済み（緑）</span>
+          <span class="badge badge-future">未来：予測（オレンジ）</span>
+        </div>
+      </div>
+      <div class="chart-container">
+        <canvas id="visitorsBarChart"></canvas>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const PAST_COLOR = "#4da3d4";
+    const PAST_BG = "rgba(77, 163, 212, 0.55)";
+    const RESERVED_COLOR = "#2e7d32";
+    const RESERVED_BG = "rgba(76, 175, 80, 0.55)";
+    const FUTURE_COLOR = "#fb8c00";
+    const FUTURE_BG = "rgba(255, 167, 38, 0.55)";
+
+    const LINE_BORDER_WIDTH = 2.5;
+    const LINE_POINT_RADIUS = 4;
+    const LINE_TENSION = 0.1;
+    const FUTURE_DASH_PATTERN = [6, 4];
+    const BAR_BORDER_WIDTH = 1.5;
+
+    const ALL_PERIOD_FUTURE_START_INDEX = 12;
+    const YEAR_PERIOD_FUTURE_START_INDEX = 9;
+    const MONTH_PERIOD_FUTURE_START_INDEX = 4;
+
+    // 過去区間（futureStartIndex より前）の左棒（青：実績）の値を生成する
+    function buildPastLeftValues(visitorValues, futureStartIndex) {
+      return visitorValues.map((visitorCount, index) =>
+        index < futureStartIndex ? visitorCount : null
+      );
+    }
+
+    // 未来区間（futureStartIndex 以降）の左棒（緑：予約済み）の値を生成する
+    function buildFutureLeftReservedValues(reservedValues, futureStartIndex) {
+      return reservedValues.map((reservedCount, index) =>
+        index >= futureStartIndex ? reservedCount : null
+      );
+    }
+
+    // 未来区間（futureStartIndex 以降）の右棒（オレンジ：予測）の値を生成する
+    function buildFutureRightForecastValues(visitorValues, futureStartIndex) {
+      return visitorValues.map((visitorCount, index) =>
+        index >= futureStartIndex ? visitorCount : null
+      );
+    }
+
+    // Python (Flask) 連携時に差し替える想定の期間別モックデータ
+    const chartDataByPeriod = {
+      all: {
+        labels: [
+          "2025-10", "2025-11", "2025-12", "2026-01", "2026-02", "2026-03",
+          "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09",
+          "2026-10", "2026-11", "2026-12"
+        ],
+        sales: [
+          8800000, 9100000, 10500000, 7900000, 8200000, 9600000,
+          10200000, 9500000, 11300000, 11100000, 5600000, 6900000,
+          7500000, 8200000, 9800000
+        ],
+        visitors: [
+          1020, 1080, 1290, 920, 960, 1120,
+          1200, 1150, 1380, 1320, 850, 980,
+          1050, 1180, 1420
+        ],
+        reservedVisitors: [
+          null, null, null, null, null, null,
+          null, null, null, null, null, null,
+          640, 310, 120
+        ],
+        futureStartIndex: ALL_PERIOD_FUTURE_START_INDEX
+      },
+      year: {
+        labels: [
+          "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06",
+          "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"
+        ],
+        sales: [
+          7900000, 8200000, 9600000, 10200000, 9500000, 11300000,
+          11100000, 5600000, 6900000, 7500000, 8200000, 9800000
+        ],
+        visitors: [
+          920, 960, 1120, 1200, 1150, 1380,
+          1320, 850, 980, 1050, 1180, 1420
+        ],
+        reservedVisitors: [
+          null, null, null, null, null, null,
+          null, null, null, 640, 310, 120
+        ],
+        futureStartIndex: YEAR_PERIOD_FUTURE_START_INDEX
+      },
+      month: {
+        labels: [
+          "12/01", "12/05", "12/10", "12/15",
+          "12/20", "12/25", "12/30"
+        ],
+        sales: [
+          310000, 290000, 340000, 360000,
+          380000, 420000, 400000
+        ],
+        visitors: [
+          42, 38, 48, 50,
+          55, 62, 58
+        ],
+        reservedVisitors: [
+          null, null, null, null,
+          24, 18, 9
+        ],
+        futureStartIndex: MONTH_PERIOD_FUTURE_START_INDEX
+      }
+    };
+
+    let currentFutureStartIndex = chartDataByPeriod.all.futureStartIndex;
+
+    // 1. 売上金額（折れ線1本：未来の区間だけ色と破線を変更）
+    const salesCtx = document.getElementById("salesLineChart").getContext("2d");
+    const salesChart = new Chart(salesCtx, {
+      type: "line",
+      data: {
+        labels: chartDataByPeriod.all.labels,
+        datasets: [{
+          label: "売上金額 (円)",
+          data: chartDataByPeriod.all.sales,
+          borderWidth: LINE_BORDER_WIDTH,
+          pointRadius: LINE_POINT_RADIUS,
+          fill: false,
+          tension: LINE_TENSION,
+          pointBackgroundColor: (ctx) =>
+            ctx.dataIndex >= currentFutureStartIndex ? FUTURE_COLOR : PAST_COLOR,
+          pointBorderColor: (ctx) =>
+            ctx.dataIndex >= currentFutureStartIndex ? FUTURE_COLOR : PAST_COLOR,
+          segment: {
+            borderColor: (ctx) =>
+              ctx.p1DataIndex >= currentFutureStartIndex ? FUTURE_COLOR : PAST_COLOR,
+            borderDash: (ctx) =>
+              ctx.p1DataIndex >= currentFutureStartIndex ? FUTURE_DASH_PATTERN : undefined
+          }
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          y: {
+            beginAtZero: false,
+            ticks: {
+              callback: value => value.toLocaleString() + " 円"
+            }
+          }
+        }
+      }
+    });
+
+    // 2. 来客数・予約数（過去は青のみ、未来は左に緑・右にオレンジ）
+    const visitorsCtx = document.getElementById("visitorsBarChart").getContext("2d");
+    const visitorsChart = new Chart(visitorsCtx, {
+      type: "bar",
+      data: {
+        labels: chartDataByPeriod.all.labels,
+        datasets: [
+          {
+            label: "過去：実績 (人)",
+            data: buildPastLeftValues(chartDataByPeriod.all.visitors, currentFutureStartIndex),
+            backgroundColor: PAST_BG,
+            borderColor: PAST_COLOR,
+            borderWidth: BAR_BORDER_WIDTH
+          },
+          {
+            label: "未来左：予約済み (人)",
+            data: buildFutureLeftReservedValues(
+              chartDataByPeriod.all.reservedVisitors,
+              currentFutureStartIndex
+            ),
+            backgroundColor: RESERVED_BG,
+            borderColor: RESERVED_COLOR,
+            borderWidth: BAR_BORDER_WIDTH
+          },
+          {
+            label: "未来右：予測 (人)",
+            data: buildFutureRightForecastValues(
+              chartDataByPeriod.all.visitors,
+              currentFutureStartIndex
+            ),
+            backgroundColor: FUTURE_BG,
+            borderColor: FUTURE_COLOR,
+            borderWidth: BAR_BORDER_WIDTH
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: value => value.toLocaleString() + " 人"
+            }
+          }
+        }
+      }
+    });
+
+    // 3. 期間切り替えボタンのイベント処理
+    const periodButtons = document.querySelectorAll(".period-btn");
+    periodButtons.forEach(btn => {
+      btn.addEventListener("click", () => {
+        periodButtons.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+
+        const period = btn.dataset.period;
+        const targetData = chartDataByPeriod[period];
+        currentFutureStartIndex = targetData.futureStartIndex;
+
+        salesChart.data.labels = targetData.labels;
+        salesChart.data.datasets[0].data = targetData.sales;
+        salesChart.update();
+
+        visitorsChart.data.labels = targetData.labels;
+        visitorsChart.data.datasets[0].data = buildPastLeftValues(
+          targetData.visitors,
+          currentFutureStartIndex
+        );
+        visitorsChart.data.datasets[1].data = buildFutureLeftReservedValues(
+          targetData.reservedVisitors,
+          currentFutureStartIndex
+        );
+        visitorsChart.data.datasets[2].data = buildFutureRightForecastValues(
+          targetData.visitors,
+          currentFutureStartIndex
+        );
+        visitorsChart.update();
+      });
+    });
+  </script>
+</body>
+</html>

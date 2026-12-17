@@ -7,7 +7,7 @@
 ## 1. 基本情報
 
 - **担当区分**: 現在の整頓（現在分析）
-- **担当者**: `@<GitHub ID>`（※PR 作成時に自身の GitHub ID へ書き換えてください。氏名・学籍番号は記載しないこと）
+- **担当者**: `@yuukikozakai3026-ctrl`
 - **作業予定ブランチ名**: `feat/analytics-current-stats`
 - **参照ドキュメント**:
   - [docs/rules.md](rules.md)（チーム共通 AI 開発ルール）

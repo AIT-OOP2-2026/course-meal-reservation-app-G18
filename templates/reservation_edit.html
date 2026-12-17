@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>予約編集</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='base-style.css') }}">
+</head>
+<body>
+    <h1>予約を編集</h1>
+    <ul class="breadcrumb">
+        <li><a href="{{ url_for('index') }}">HOME</a></li>
+        <li><a href="{{ url_for('reservation.list') }}">予約一覧</a></li>
+        <li>予約編集</li>
+    </ul>
+
+    {% if errors %}
+    <ul style="color: red;">
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if not customers %}<p>先に<a href="{{ url_for('customer.add') }}">顧客を登録</a>してください。</p>{% endif %}
+    {% if not courses %}<p>先に<a href="{{ url_for('course.add') }}">コース料理を登録</a>してください。</p>{% endif %}
+
+    <form action="{{ url_for('reservation.edit', reservation_id=reservation.id) }}" method="post">
+        <label>顧客:
+            <select name="customer_id" required>
+                <option value="">選択してください</option>
+                {% for customer in customers %}
+                <option value="{{ customer.id }}" {% if form_data.get('customer_id') == customer.id|string %}selected{% endif %}>{{ customer.name }}（{{ customer.phone_number }}）</option>
+                {% endfor %}
+            </select>
+        </label><br>
+        <label>コース料理:
+            <select name="course_id" required>
+                <option value="">選択してください</option>
+                {% for course in courses %}
+                <option value="{{ course.id }}" {% if form_data.get('course_id') == course.id|string %}selected{% endif %}>{{ course.name }}</option>
+                {% endfor %}
+            </select>
+        </label><br>
+        <label>予約日時: <input type="datetime-local" name="reserved_at" value="{{ form_data.get('reserved_at', '') }}" required></label><br>
+        <label>人数: <input type="number" name="party_size" min="{{ min_party_size }}" max="{{ max_party_size }}" value="{{ form_data.get('party_size', '') }}" required></label><br>
+        <label>予約状況:
+            <select name="status" required>
+                {% for value, label in status_labels.items() %}
+                <option value="{{ value }}" {% if form_data.get('status') == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label><br>
+        <button type="submit">保存</button>
+    </form>
+</body>
+</html>

@@ -107,7 +107,7 @@
 
 | ファイルパス | 操作 | 変更内容 |
 | --- | --- | --- |
-| `docs/analytics_current_monthly.md` | 更新 | 月別売上・来客実績のみに絞った設計書 |
+| `docs/analytics_current.md` | 更新 | 月別売上・来客実績のみに絞った設計書 |
 | `services/stats.py` | 編集（実装時） | `JST`, `RECENT_MONTHS` および `get_current_stats(base_date=None)` の実装 |
 | `models/*.py` / `requirements.txt` | 変更なし | 既存モデルと標準ライブラリ・`peewee` のみ使用 |
 

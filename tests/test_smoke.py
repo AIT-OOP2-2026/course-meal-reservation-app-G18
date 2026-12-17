@@ -9,8 +9,9 @@ from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import urlparse
 
-import models.db as models_db
-from models import MODELS, Course, Customer, Reservation
+# models/__init__.py の `from .db import db` により models.db 属性は
+# サブモジュールではなく SqliteDatabase インスタンスを指すため、直接 import する
+from models import MODELS, Course, Customer, Reservation, db
 from models.course import CATEGORY_DINNER
 from models.reservation import (
     MAX_PARTY_SIZE,
@@ -59,12 +60,12 @@ class TestAppSmokeFlow(unittest.TestCase):
         # app.py は import 時に initialize_database() を呼ぶため、
         # 先に一時 SQLite ファイルへ切り替えてローカルの my_database.db を汚さない
         cls._tmp_dir = tempfile.TemporaryDirectory()
-        cls._original_db_path = models_db.db.database
-        if not models_db.db.is_closed():
-            models_db.db.close()
+        cls._original_db_path = db.database
+        if not db.is_closed():
+            db.close()
 
         test_db_path = str(Path(cls._tmp_dir.name) / "smoke_test.db")
-        models_db.db.init(test_db_path)
+        db.init(test_db_path)
 
         import app as app_module
 
@@ -76,20 +77,21 @@ class TestAppSmokeFlow(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         cls._flask_app.config["TESTING"] = cls._original_testing
-        if not models_db.db.is_closed():
-            models_db.db.close()
-        models_db.db.init(cls._original_db_path)
+        if not db.is_closed():
+            db.close()
+        db.init(cls._original_db_path)
         cls._tmp_dir.cleanup()
 
     def setUp(self) -> None:
-        models_db.db.connect(reuse_if_open=True)
-        models_db.db.drop_tables(MODELS, safe=True)
-        models_db.db.create_tables(MODELS)
-        models_db.db.close()
+        db.connect(reuse_if_open=True)
+        # 将来 SQLite の外部キー制約を有効化しても削除順で失敗しないよう逆順で削除する
+        db.drop_tables(list(reversed(MODELS)), safe=True)
+        db.create_tables(MODELS)
+        db.close()
 
     def tearDown(self) -> None:
-        if not models_db.db.is_closed():
-            models_db.db.close()
+        if not db.is_closed():
+            db.close()
 
     def _create_customer_and_course(self) -> tuple[Customer, Course]:
         res_customer = self.client.post(

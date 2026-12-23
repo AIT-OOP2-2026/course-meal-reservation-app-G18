@@ -15,7 +15,7 @@
 | 作業予定ブランチ名 | `feat/analytics-forecast`（設計書 PR は `docs/analytics-forecast`） |
 | 対象関数 | `services/stats.py` 内の `get_future_forecast(base_date=None) -> dict` |
 | 使用モデル | `Course`、`Reservation`、`Customer`（既存 3 テーブルのみ使用） |
-| 連携元関数 | `services/stats.py` 内の `get_current_stats(base_date=None)`（自動計算で参照・変更なし） |
+| 連携元関数 | `services/stats.py` 内の `get_current_stats(base_date=None)`（PR #17 マージ済み・自動計算で参照） |
 
 ---
 
@@ -26,7 +26,7 @@
 ### 参照するデータと「なぜ必要か・どうやって参照するか」
 
 1. **整理担当の自動計算結果（`get_current_stats`）**
-   - **なぜ必要か**: 過去実績・キャンセル率を重複計算せず、PR #14 で確定した最新値をそのまま利用するためです。
+   - **なぜ必要か**: 過去実績・キャンセル率を重複計算せず、PR #14 / PR #17 で確定した最新値をそのまま利用するためです。
    - **どうやって参照するか**: `current_stats = get_current_stats(base_date)` を呼び出し、`has_data`、`monthly_trend[:-1]`（完了済みの前月以前）、`monthly_trend[-1]`（当月途中実績）、`kpi["cancel_rate_by_sales"]` を参照します。
 2. **既存 DB データ（`Course` / `Reservation` / `Customer`）**
    - **なぜ必要か**: 未来予約の売上・人数・区分内訳、および直近 3 日以内の予約一覧とアレルギー確認アラートを算出するためです。
@@ -37,16 +37,16 @@
 
 ### 指標 1: 翌 12 か月の月次売上・人数予測（`monthly_forecast`）と当月接続ルール
 
-- **直近実績と重み**: `monthly_trend[:-1]` のうち直近 `RECENT_FORECAST_MONTHS`（`6` ヶ月、0 円月も母数に含める）から日次基準を算出します。前年同月が存在する場合は `0.7 * recent_daily_baseline + 0.3 * prev_year_same_month_daily`（確定重み）とし、存在しない場合や前月以前がない場合は `0.0` へフォールバックします。
+- **直近実績と重み**: `monthly_trend[:-1]` のうち直近 `RECENT_FORECAST_MONTHS`（`6` ヶ月、0 円月も母数に含める）から日次基準（`recent_daily_baseline`）を算出します。前年同月が存在する場合は `0.7 * recent_daily_baseline + 0.3 * prev_year_same_month_daily`（確定重み）とし、前年同月が存在しないだけの場合は `recent_daily_baseline` をそのまま使用します。前月以前のデータ自体がない場合のみ `0.0` へフォールバックします。
 - **カレンダー係数（`calendar_factor`）**: 対象月の週末（金・土・日）比率を基準比率（`3/7`）と比較し、`clamp(1.0 + WEEKEND_WEIGHT * (weekend_ratio - 3/7), MIN_CALENDAR_FACTOR, MAX_CALENDAR_FACTOR)`（`WEEKEND_WEIGHT = 0.35`, `MIN_CALENDAR_FACTOR = 0.80`, `MAX_CALENDAR_FACTOR = 1.25`）で算出します。
 - **予測売上・人数の確定式（キャンセル二重割引の回避）**:
   - `get_current_stats` の `monthly_trend` はキャンセル除外後の有効売上であるため、過去ペース予測へ `(1 - cancel_rate_by_sales / 100)` を掛けると二重割引になります。
   - 暦ベース予測売上: `calendar_sales = round(weighted_daily_baseline * days_in_month * calendar_factor)`
   - 確定予約売上（`confirmed_sales`）: 該当月の `status != STATUS_CANCELLED` 予約の `Course.price_per_person * Reservation.party_size` 合計
   - 予測売上（`predicted_sales`）: `max(confirmed_sales, calendar_sales)`
-  - キャンセル加味着地（`adjusted_predicted_sales`）: これからキャンセルが起こり得る確定予約側へ補正を適用する設計とし、`round(confirmed_sales * (1 - cancel_rate_by_sales / 100)) + max(0, calendar_sales - confirmed_sales)`（`calendar_sales <= confirmed_sales` 時は確定予約のみにキャンセル率を適用、`calendar_sales > confirmed_sales` 時は未確定超過分をそのまま維持）
+  - キャンセル加味着地（`adjusted_predicted_sales`）: これからキャンセルが起こり得る確定予約側へ補正を適用する設計とし、`round(confirmed_sales * (1 - cancel_rate_by_sales / 100)) + max(0, calendar_sales - confirmed_sales)`
   - 人数: `confirmed_visitors`（該当月の有効予約人数合計）、`predicted_visitors`（`max(confirmed_visitors, round(weighted_daily_visitors * days_in_month * calendar_factor))`）
-  - 丸め方法: 金額・人数は `round()` で整数化、比率は `round(..., RATE_DECIMAL_PLACES)`（`1` 桁）。
+  - 丸め方法: 金額・人数は `round()` で整数化、比率は `round(..., FORECAST_RATE_DECIMAL_PLACES)`（`1` 桁）。
 - **当月途中実績＋残りの月次接続**: 月次グラフの当月枠は `monthly_trend[-1]`（1 日〜`base_date` の実績）＋当月残り（`base_date + 1日`〜月末の未来予約・予測）を表示側で合算して接続し、二重計上を防ぎます。
 
 ### 指標 2: 「1 ヶ月分」タブ用・日別未来予測（`daily_forecast`）と直近 30 日サマリー（`upcoming_summary`）
@@ -140,3 +140,88 @@
     ],
 }
 ```
+
+### 新規追加定数一覧（すべて `services/stats.py` 内に定義）
+
+| 定数名 | 値 | 用途 |
+| --- | --- | --- |
+| `FORECAST_MONTHS` | `12` | 月次予測の対象月数 |
+| `FORECAST_UPCOMING_DAYS` | `30` | 直近サマリー・区分別集計の対象日数 |
+| `UPCOMING_RESERVATION_DAYS` | `3` | 直近予約一覧・アレルギー確認の対象日数（当日含む） |
+| `RECENT_FORECAST_MONTHS` | `6` | 過去実績ベースライン算出の対象月数 |
+| `RECENT_WEIGHT` | `0.7` | 重み付け平均の直近実績側重み |
+| `PREV_YEAR_WEIGHT` | `0.3` | 重み付け平均の前年同月側重み |
+| `WEEKEND_WEIGHT` | `0.35` | 週末比率によるカレンダー補正係数 |
+| `MIN_CALENDAR_FACTOR` | `0.80` | カレンダー係数下限 |
+| `MAX_CALENDAR_FACTOR` | `1.25` | カレンダー係数上限 |
+| `DEFAULT_SEAT_CAPACITY` | `40` | 席数上限の仮定数 |
+| `FORECAST_RATE_DECIMAL_PLACES` | `1` | 構成比・率の丸め桁数 |
+
+---
+
+## 4. データ 0 件・異常値・境界値への対応
+
+- **予約 0 件 / 前月以前なし**: `baseline_daily_sales = 0.0`、`applied_cancel_rate_by_sales = 0.0`、`monthly_forecast` は 12 要素（`confirmed_sales = 0`, `predicted_sales = 0`, `adjusted_predicted_sales = 0`, `confirmed_visitors = 0`, `predicted_visitors = 0`）、`daily_forecast` は `base_date + 1日`〜月末まで 0 埋め、`category_forecast` / `all_future_category_forecast` は 3 区分とも `0` / `0.0`、`upcoming_reservations` / `allergy_alerts` は `[]`。
+- **ゼロ除算**: 分母 `0` 時は `0.0`（または `0`）を返却。
+- **未知の `Course.category`**: `ALLOWED_CATEGORIES` 外は除外。
+- **`base_date` 正規化**: `datetime` は `.date()` へ変換、`None` は `ZoneInfo("Asia/Tokyo")` 基準の当日。月末日（`base_date.day == 月末`）は `daily_forecast` を `[]` とする。
+- **人数範囲外**: `MIN_PARTY_SIZE`〜`MAX_PARTY_SIZE` 外のレコードはログ/警告対象とし、集計時の想定外値として扱う。
+
+### 0 件時の戻り値サンプル
+
+```python
+{
+    "base_date": "2026-12-23",
+    "source_has_current_data": False,
+    "applied_cancel_rate_by_sales": 0.0,
+    "baseline_daily_sales": 0.0,
+    "seat_capacity_assumption": 40,
+    "upcoming_summary": {
+        "days": 30,
+        "confirmed_sales": 0,
+        "adjusted_sales": 0,
+        "reservation_count": 0,
+        "guest_count": 0,
+    },
+    "daily_forecast": [],
+    "monthly_forecast": [
+        {
+            "month": "2027-01",
+            "confirmed_sales": 0,
+            "predicted_sales": 0,
+            "adjusted_predicted_sales": 0,
+            "confirmed_visitors": 0,
+            "predicted_visitors": 0,
+            "reservation_count": 0,
+        },
+        # ... 2027-02 〜 2027-12 まで 0 埋め（計 12 要素）
+    ],
+    "category_forecast": [
+        {"category": "lunch", "label": "ランチ", "confirmed_sales": 0, "reservation_count": 0, "sales_ratio": 0.0},
+        {"category": "dinner", "label": "ディナー", "confirmed_sales": 0, "reservation_count": 0, "sales_ratio": 0.0},
+        {"category": "other", "label": "その他", "confirmed_sales": 0, "reservation_count": 0, "sales_ratio": 0.0},
+    ],
+    "all_future_category_forecast": [
+        {"category": "lunch", "label": "ランチ", "confirmed_sales": 0, "reservation_count": 0, "sales_ratio": 0.0},
+        {"category": "dinner", "label": "ディナー", "confirmed_sales": 0, "reservation_count": 0, "sales_ratio": 0.0},
+        {"category": "other", "label": "その他", "confirmed_sales": 0, "reservation_count": 0, "sales_ratio": 0.0},
+    ],
+    "upcoming_reservations": [],
+    "allergy_alerts": [],
+}
+```
+
+---
+
+## 5. 変更・追加するファイルと共通ファイルへの影響
+
+- **編集対象**: `docs/analytics_forecast.md`、実装時の `services/stats.py`（`get_future_forecast` 担当範囲のみ）・`tests/test_stats_forecast.py`。
+- **変更なし**: `get_current_stats`（PR #14 / PR #17）、`models/*.py`、`requirements.txt`、`app.py`（接続は別途合意）。
+
+---
+
+## 6. 検証用ダミーデータの条件
+
+- `Course`: `lunch` / `dinner` / `other` 各 1 件以上（`price_per_person > 0`）。
+- `Customer`: `allergy` あり／なしの両方。
+- `Reservation`: 過去複数月（前年同月含む場合あり）、`base_date` 当日〜+3 日、+30 日以内、翌 12 か月、`cancelled` 混在。

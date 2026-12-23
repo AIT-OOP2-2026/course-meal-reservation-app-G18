@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>店舗予約・売上管理 - ダッシュボード</title>
+  <title>コース料理 店舗予約管理アプリ - ダッシュボード</title>
   <!-- グラフ描画用ライブラリ (Chart.js) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
@@ -31,10 +31,11 @@
     }
 
     .sidebar h1 {
-      font-size: 20px;
+      font-size: 18px;
       font-weight: bold;
       margin-bottom: 24px;
       color: #111;
+      line-height: 1.4;
     }
 
     .nav-single {
@@ -99,6 +100,7 @@
       display: flex;
       flex-direction: column;
       gap: 20px;
+      min-width: 0;
     }
 
     /* 期間切り替えボタンバー */
@@ -107,6 +109,7 @@
       justify-content: flex-end;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     .toolbar-label {
@@ -144,6 +147,51 @@
     .period-btn.active {
       background-color: #4da3d4;
       color: #ffffff;
+      font-weight: bold;
+    }
+
+    /* 最上段：KPI サマリーカード（4枚横並び） */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .kpi-card {
+      background-color: #ffffff;
+      border: 1px solid #dcdfe6;
+      border-radius: 4px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: #607d8b;
+      font-weight: bold;
+    }
+
+    .kpi-value {
+      font-size: 22px;
+      font-weight: bold;
+      color: #111;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: #555;
+    }
+
+    .delta-positive {
+      color: #2e7d32;
+      font-weight: bold;
+    }
+
+    .delta-negative {
+      color: #c62828;
       font-weight: bold;
     }
 
@@ -199,11 +247,89 @@
       color: #e65100;
     }
 
+    .badge-alert {
+      background-color: #fdecea;
+      color: #b71c1c;
+    }
+
+    /* 2カラムグリッド */
+    .two-col-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
     /* グラフコンテナ */
     .chart-container {
       position: relative;
-      height: 300px;
+      height: 290px;
       width: 100%;
+    }
+
+    .chart-container-sm {
+      position: relative;
+      height: 250px;
+      width: 100%;
+    }
+
+    /* 実務パネル（直近予約・アレルギー確認） */
+    .ops-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ops-item {
+      border: 1px solid #eceff1;
+      border-radius: 4px;
+      padding: 10px 12px;
+      background-color: #fafbfc;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    .ops-item.is-near-full {
+      border-color: #ffcc80;
+      background-color: #fff8e1;
+    }
+
+    .ops-sub {
+      color: #607d8b;
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    .alert-box {
+      margin-top: 14px;
+      border: 1px solid #ef9a9a;
+      background-color: #fff5f5;
+      border-radius: 4px;
+      padding: 12px;
+    }
+
+    .alert-title {
+      font-size: 13px;
+      font-weight: bold;
+      color: #b71c1c;
+      margin-bottom: 8px;
+    }
+
+    .alert-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    @media (max-width: 1100px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
 
     @media (max-width: 900px) {
@@ -215,14 +341,23 @@
         border-right: none;
         border-bottom: 1px solid #dcdfe6;
       }
+      .two-col-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
 <body>
 
-  <!-- 左サイドバー -->
+  <!-- 左サイドバー（結合時は url_for(...) へ差し替え予定） -->
   <aside class="sidebar">
-    <h1>店舗予約・売上管理</h1>
+    <h1>コース料理<br>店舗予約管理アプリ</h1>
 
     <div class="nav-single">
       <a href="/">トップページ</a>
@@ -260,19 +395,47 @@
     <div class="toolbar">
       <span class="toolbar-label">表示期間：</span>
       <div class="period-btn-group">
-        <button class="period-btn" data-period="month">月</button>
-        <button class="period-btn" data-period="year">年</button>
         <button class="period-btn active" data-period="all">全期間</button>
+        <button class="period-btn" data-period="year">年</button>
+        <button class="period-btn" data-period="month">1ヶ月分</button>
       </div>
     </div>
 
-    <!-- 上段：売上金額（折れ線グラフ1本・未来は色変更） -->
+    <!-- 最上段：KPI サマリーカード（4枚横並び） -->
+    <section class="kpi-grid" aria-label="KPI サマリー">
+      <div class="kpi-card">
+        <div class="kpi-label">今月の実績売上</div>
+        <div class="kpi-value" id="kpiActualSales">-</div>
+        <div class="kpi-sub" id="kpiSalesDelta">-</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">今後の確定見込み売上</div>
+        <div class="kpi-value" id="kpiCommittedForecast">-</div>
+        <div class="kpi-sub" id="kpiForecastNote">-</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">平均客単価</div>
+        <div class="kpi-value" id="kpiAvgSpend">-</div>
+        <div class="kpi-sub" id="kpiSpendNote">-</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">キャンセル率（件数 / 金額）</div>
+        <div class="kpi-value" id="kpiCancelRate">-</div>
+        <div class="kpi-sub" id="kpiCancelLoss">-</div>
+      </div>
+    </section>
+
+    <!-- 上段：売上金額（折れ線1本＋未来予約済みマーカー） -->
     <section class="card">
       <div class="card-header">
-        <h2 class="card-title">売上金額（実績・予測）</h2>
+        <h2 class="card-title">売上金額（実績・未来予約済み・未来予測）</h2>
         <div class="legend-badges">
-          <span class="badge badge-past">実績</span>
-          <span class="badge badge-future">予測</span>
+          <span class="badge badge-past">実績（青）</span>
+          <span class="badge badge-reserved">未来：予約済み（緑）</span>
+          <span class="badge badge-future">未来：予測（オレンジ破線）</span>
         </div>
       </div>
       <div class="chart-container">
@@ -280,14 +443,14 @@
       </div>
     </section>
 
-    <!-- 下段：来客数・予約数（過去は左に青のみ、未来は左に緑・右にオレンジ） -->
+    <!-- 中段：来客数・予約人数（過去は青のみ、未来は左に緑・右にオレンジ） -->
     <section class="card">
       <div class="card-header">
-        <h2 class="card-title">来客数・予約数</h2>
+        <h2 class="card-title">来客数・予約人数（過去：青 / 未来：左 予約済み緑・右 予測オレンジ）</h2>
         <div class="legend-badges">
           <span class="badge badge-past">過去：実績（青）</span>
-          <span class="badge badge-reserved">未来：予約済み（緑）</span>
-          <span class="badge badge-future">未来：予測（オレンジ）</span>
+          <span class="badge badge-reserved">未来左：予約済み（緑）</span>
+          <span class="badge badge-future">未来右：予測（オレンジ）</span>
         </div>
       </div>
       <div class="chart-container">
@@ -295,15 +458,61 @@
       </div>
     </section>
 
+    <!-- 下段 2 カラム：コース別／区分別グラフ -->
+    <div class="two-col-grid">
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">コース別 売上・予約数ランキング</h2>
+          <span class="badge badge-past">ダミー</span>
+        </div>
+        <div class="chart-container-sm">
+          <canvas id="courseRankChart"></canvas>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">コース区分比（ランチ / ディナー / その他）</h2>
+          <span class="badge badge-reserved">Course.category</span>
+        </div>
+        <div class="chart-container-sm">
+          <canvas id="courseCategoryChart"></canvas>
+        </div>
+      </section>
+    </div>
+
+    <!-- 最下段 2 カラム：直近の予約一覧 ＋ アレルギー確認アラート -->
+    <div class="two-col-grid">
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">直近の予約一覧（今日〜3日以内）</h2>
+          <span class="badge badge-future">ダミー</span>
+        </div>
+        <ul class="ops-list" id="upcomingReservationsList"></ul>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">アレルギー確認アラート</h2>
+          <span class="badge badge-alert">要確認</span>
+        </div>
+        <div class="alert-box">
+          <div class="alert-title">直近予約の登録情報（原文のまま表示）</div>
+          <ul class="alert-list" id="allergyAlertList"></ul>
+        </div>
+      </section>
+    </div>
+
   </main>
 
   <script>
     const PAST_COLOR = "#4da3d4";
     const PAST_BG = "rgba(77, 163, 212, 0.55)";
     const RESERVED_COLOR = "#2e7d32";
-    const RESERVED_BG = "rgba(76, 175, 80, 0.55)";
+    const RESERVED_BG = "rgba(76, 175, 80, 0.65)";
     const FUTURE_COLOR = "#fb8c00";
     const FUTURE_BG = "rgba(255, 167, 38, 0.55)";
+    const CATEGORY_COLORS = ["#4da3d4", "#5c6bc0", "#8d6e63"];
 
     const LINE_BORDER_WIDTH = 2.5;
     const LINE_POINT_RADIUS = 4;
@@ -315,28 +524,7 @@
     const YEAR_PERIOD_FUTURE_START_INDEX = 9;
     const MONTH_PERIOD_FUTURE_START_INDEX = 4;
 
-    // 過去区間（futureStartIndex より前）の左棒（青：実績）の値を生成する
-    function buildPastLeftValues(visitorValues, futureStartIndex) {
-      return visitorValues.map((visitorCount, index) =>
-        index < futureStartIndex ? visitorCount : null
-      );
-    }
-
-    // 未来区間（futureStartIndex 以降）の左棒（緑：予約済み）の値を生成する
-    function buildFutureLeftReservedValues(reservedValues, futureStartIndex) {
-      return reservedValues.map((reservedCount, index) =>
-        index >= futureStartIndex ? reservedCount : null
-      );
-    }
-
-    // 未来区間（futureStartIndex 以降）の右棒（オレンジ：予測）の値を生成する
-    function buildFutureRightForecastValues(visitorValues, futureStartIndex) {
-      return visitorValues.map((visitorCount, index) =>
-        index >= futureStartIndex ? visitorCount : null
-      );
-    }
-
-    // Python (Flask) 連携時に差し替える想定の期間別モックデータ
+    // 実データ規模（月 247万〜390万円前後）に寄せて調整したダミーデータ
     const chartDataByPeriod = {
       all: {
         labels: [
@@ -345,21 +533,36 @@
           "2026-10", "2026-11", "2026-12"
         ],
         sales: [
-          8800000, 9100000, 10500000, 7900000, 8200000, 9600000,
-          10200000, 9500000, 11300000, 11100000, 5600000, 6900000,
-          7500000, 8200000, 9800000
+          2850000, 3120000, 3890000, 2540000, 2680000, 3180000,
+          3340000, 3050000, 3620000, 3480000, 2470000, 2890000,
+          3100000, 3350000, 3780000
+        ],
+        reservedSales: [
+          null, null, null, null, null, null,
+          null, null, null, null, null, null,
+          1420000, 860000, 410000
         ],
         visitors: [
-          1020, 1080, 1290, 920, 960, 1120,
-          1200, 1150, 1380, 1320, 850, 980,
-          1050, 1180, 1420
+          430, 470, 580, 390, 410, 480,
+          505, 460, 540, 520, 375, 440,
+          470, 505, 565
         ],
         reservedVisitors: [
           null, null, null, null, null, null,
           null, null, null, null, null, null,
-          640, 310, 120
+          215, 130, 62
         ],
-        futureStartIndex: ALL_PERIOD_FUTURE_START_INDEX
+        futureStartIndex: ALL_PERIOD_FUTURE_START_INDEX,
+        kpi: {
+          actualSales: 2890000,
+          salesDeltaPct: 17.0,
+          committedForecast: 2690000,
+          cancelAdjustedForecast: 2420000,
+          avgSpend: 6568,
+          cancelRateCount: 12.3,
+          cancelRateAmount: 19.5,
+          cancelLossAmount: 480000
+        }
       },
       year: {
         labels: [
@@ -367,18 +570,32 @@
           "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"
         ],
         sales: [
-          7900000, 8200000, 9600000, 10200000, 9500000, 11300000,
-          11100000, 5600000, 6900000, 7500000, 8200000, 9800000
+          2540000, 2680000, 3180000, 3340000, 3050000, 3620000,
+          3480000, 2470000, 2890000, 3100000, 3350000, 3780000
+        ],
+        reservedSales: [
+          null, null, null, null, null, null,
+          null, null, null, 1420000, 860000, 410000
         ],
         visitors: [
-          920, 960, 1120, 1200, 1150, 1380,
-          1320, 850, 980, 1050, 1180, 1420
+          390, 410, 480, 505, 460, 540,
+          520, 375, 440, 470, 505, 565
         ],
         reservedVisitors: [
           null, null, null, null, null, null,
-          null, null, null, 640, 310, 120
+          null, null, null, 215, 130, 62
         ],
-        futureStartIndex: YEAR_PERIOD_FUTURE_START_INDEX
+        futureStartIndex: YEAR_PERIOD_FUTURE_START_INDEX,
+        kpi: {
+          actualSales: 2890000,
+          salesDeltaPct: 17.0,
+          committedForecast: 2690000,
+          cancelAdjustedForecast: 2420000,
+          avgSpend: 6568,
+          cancelRateCount: 12.3,
+          cancelRateAmount: 19.5,
+          cancelLossAmount: 480000
+        }
       },
       month: {
         labels: [
@@ -386,66 +603,167 @@
           "12/20", "12/25", "12/30"
         ],
         sales: [
-          310000, 290000, 340000, 360000,
-          380000, 420000, 400000
+          120000, 145000, 160000, 155000,
+          170000, 195000, 185000
+        ],
+        reservedSales: [
+          null, null, null, null,
+          92000, 74000, 38000
         ],
         visitors: [
-          42, 38, 48, 50,
-          55, 62, 58
+          18, 22, 24, 23,
+          26, 30, 28
         ],
         reservedVisitors: [
           null, null, null, null,
-          24, 18, 9
+          14, 11, 6
         ],
-        futureStartIndex: MONTH_PERIOD_FUTURE_START_INDEX
+        futureStartIndex: MONTH_PERIOD_FUTURE_START_INDEX,
+        kpi: {
+          actualSales: 580000,
+          salesDeltaPct: -4.2,
+          committedForecast: 204000,
+          cancelAdjustedForecast: 184000,
+          avgSpend: 6667,
+          cancelRateCount: 10.5,
+          cancelRateAmount: 15.8,
+          cancelLossAmount: 92000
+        }
       }
     };
 
+    const courseRankMock = {
+      labels: ["季節の特選コース", "シェフおまかせ", "ランチペア", "貸切パーティ"],
+      sales: [1420000, 980000, 620000, 480000],
+      reservations: [185, 120, 140, 24]
+    };
+
+    const courseCategoryMock = {
+      labels: ["ランチ", "ディナー", "その他"],
+      values: [24.5, 61.9, 13.6]
+    };
+
+    const upcomingReservationsMock = [
+      { date: "今日 18:00", guest: "佐藤 様", party: 4, course: "シェフおまかせ", nearFull: false },
+      { date: "明日 19:00", guest: "鈴木 様", party: 14, course: "貸切パーティ", nearFull: true },
+      { date: "2日後 12:30", guest: "高橋 様", party: 2, course: "ランチペア", nearFull: false }
+    ];
+
+    const allergyAlertsMock = [
+      { date: "今日 18:00", guest: "佐藤 様", allergy: "gluten / 小麦" },
+      { date: "2日後 12:30", guest: "高橋 様", allergy: "乳製品" }
+    ];
+
     let currentFutureStartIndex = chartDataByPeriod.all.futureStartIndex;
 
-    // 1. 売上金額（折れ線1本：未来の区間だけ色と破線を変更）
+    function buildPastLeftValues(visitorValues, futureStartIndex) {
+      return visitorValues.map((value, index) => (index < futureStartIndex ? value : null));
+    }
+
+    function buildFutureLeftReservedValues(reservedValues, futureStartIndex) {
+      return reservedValues.map((value, index) => (index >= futureStartIndex ? value : null));
+    }
+
+    function buildFutureRightForecastValues(visitorValues, futureStartIndex) {
+      return visitorValues.map((value, index) => (index >= futureStartIndex ? value : null));
+    }
+
+    function renderKpi(kpi) {
+      document.getElementById("kpiActualSales").textContent = kpi.actualSales.toLocaleString() + " 円";
+      const deltaClass = kpi.salesDeltaPct >= 0 ? "delta-positive" : "delta-negative";
+      const sign = kpi.salesDeltaPct >= 0 ? "+" : "";
+      document.getElementById("kpiSalesDelta").innerHTML =
+        `前月比 <span class="${deltaClass}">${sign}${kpi.salesDeltaPct}%</span>`;
+
+      document.getElementById("kpiCommittedForecast").textContent =
+        kpi.committedForecast.toLocaleString() + " 円";
+      document.getElementById("kpiForecastNote").textContent =
+        `キャンセル加味着地: ${kpi.cancelAdjustedForecast.toLocaleString()} 円`;
+
+      document.getElementById("kpiAvgSpend").textContent = kpi.avgSpend.toLocaleString() + " 円";
+      document.getElementById("kpiSpendNote").textContent = "総売上 ÷ 総来客人数（モック）";
+
+      document.getElementById("kpiCancelRate").textContent =
+        `${kpi.cancelRateCount}% / ${kpi.cancelRateAmount}%`;
+      document.getElementById("kpiCancelLoss").textContent =
+        `機会損失目安: ${kpi.cancelLossAmount.toLocaleString()} 円`;
+    }
+
+    function renderOperationsPanel() {
+      const listEl = document.getElementById("upcomingReservationsList");
+      listEl.innerHTML = "";
+      upcomingReservationsMock.forEach(item => {
+        const li = document.createElement("li");
+        li.className = item.nearFull ? "ops-item is-near-full" : "ops-item";
+        li.innerHTML = `
+          <div>
+            <strong>${item.date} - ${item.guest}</strong>
+            <div class="ops-sub">${item.course}${item.nearFull ? "（席数上限に注意・仮定数）" : ""}</div>
+          </div>
+          <strong>${item.party}名</strong>
+        `;
+        listEl.appendChild(li);
+      });
+
+      const alertEl = document.getElementById("allergyAlertList");
+      alertEl.innerHTML = "";
+      allergyAlertsMock.forEach(item => {
+        const li = document.createElement("li");
+        li.innerHTML = `<strong>${item.date} ${item.guest}：</strong>${item.allergy}`;
+        alertEl.appendChild(li);
+      });
+    }
+
+    // 1. 売上金額（折れ線1本 + 未来予約済みマーカー）
     const salesCtx = document.getElementById("salesLineChart").getContext("2d");
     const salesChart = new Chart(salesCtx, {
       type: "line",
       data: {
         labels: chartDataByPeriod.all.labels,
-        datasets: [{
-          label: "売上金額 (円)",
-          data: chartDataByPeriod.all.sales,
-          borderWidth: LINE_BORDER_WIDTH,
-          pointRadius: LINE_POINT_RADIUS,
-          fill: false,
-          tension: LINE_TENSION,
-          pointBackgroundColor: (ctx) =>
-            ctx.dataIndex >= currentFutureStartIndex ? FUTURE_COLOR : PAST_COLOR,
-          pointBorderColor: (ctx) =>
-            ctx.dataIndex >= currentFutureStartIndex ? FUTURE_COLOR : PAST_COLOR,
-          segment: {
-            borderColor: (ctx) =>
-              ctx.p1DataIndex >= currentFutureStartIndex ? FUTURE_COLOR : PAST_COLOR,
-            borderDash: (ctx) =>
-              ctx.p1DataIndex >= currentFutureStartIndex ? FUTURE_DASH_PATTERN : undefined
+        datasets: [
+          {
+            label: "売上金額 (円)",
+            data: chartDataByPeriod.all.sales,
+            borderWidth: LINE_BORDER_WIDTH,
+            pointRadius: LINE_POINT_RADIUS,
+            fill: false,
+            tension: LINE_TENSION,
+            pointBackgroundColor: ctx =>
+              ctx.dataIndex >= currentFutureStartIndex ? FUTURE_COLOR : PAST_COLOR,
+            pointBorderColor: ctx =>
+              ctx.dataIndex >= currentFutureStartIndex ? FUTURE_COLOR : PAST_COLOR,
+            segment: {
+              borderColor: ctx =>
+                ctx.p1DataIndex >= currentFutureStartIndex ? FUTURE_COLOR : PAST_COLOR,
+              borderDash: ctx =>
+                ctx.p1DataIndex >= currentFutureStartIndex ? FUTURE_DASH_PATTERN : undefined
+            }
+          },
+          {
+            type: "bar",
+            label: "未来：予約済み売上 (円)",
+            data: chartDataByPeriod.all.reservedSales,
+            backgroundColor: RESERVED_BG,
+            borderColor: RESERVED_COLOR,
+            borderWidth: BAR_BORDER_WIDTH,
+            barPercentage: 0.35
           }
-        }]
+        ]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false }
-        },
+        plugins: { legend: { display: false } },
         scales: {
           y: {
-            beginAtZero: false,
-            ticks: {
-              callback: value => value.toLocaleString() + " 円"
-            }
+            beginAtZero: true,
+            ticks: { callback: value => value.toLocaleString() + " 円" }
           }
         }
       }
     });
 
-    // 2. 来客数・予約数（過去は青のみ、未来は左に緑・右にオレンジ）
+    // 2. 来客数・予約人数（過去は青のみ、未来は左に緑・右にオレンジ）
     const visitorsCtx = document.getElementById("visitorsBarChart").getContext("2d");
     const visitorsChart = new Chart(visitorsCtx, {
       type: "bar",
@@ -484,33 +802,74 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false }
-        },
+        plugins: { legend: { display: false } },
         scales: {
           y: {
             beginAtZero: true,
-            ticks: {
-              callback: value => value.toLocaleString() + " 人"
-            }
+            ticks: { callback: value => value.toLocaleString() + " 人" }
           }
         }
       }
     });
 
-    // 3. 期間切り替えボタンのイベント処理
+    // 3. コース別 売上ランキング（横棒）
+    new Chart(document.getElementById("courseRankChart").getContext("2d"), {
+      type: "bar",
+      data: {
+        labels: courseRankMock.labels,
+        datasets: [{
+          label: "売上 (円)",
+          data: courseRankMock.sales,
+          backgroundColor: PAST_BG,
+          borderColor: PAST_COLOR,
+          borderWidth: BAR_BORDER_WIDTH
+        }]
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: {
+            beginAtZero: true,
+            ticks: { callback: value => value.toLocaleString() + " 円" }
+          }
+        }
+      }
+    });
+
+    // 4. コース区分比（ドーナツ）
+    new Chart(document.getElementById("courseCategoryChart").getContext("2d"), {
+      type: "doughnut",
+      data: {
+        labels: courseCategoryMock.labels,
+        datasets: [{
+          data: courseCategoryMock.values,
+          backgroundColor: CATEGORY_COLORS
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false
+      }
+    });
+
+    // 期間切り替えボタン
     const periodButtons = document.querySelectorAll(".period-btn");
     periodButtons.forEach(btn => {
       btn.addEventListener("click", () => {
         periodButtons.forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
 
-        const period = btn.dataset.period;
-        const targetData = chartDataByPeriod[period];
+        const targetData = chartDataByPeriod[btn.dataset.period];
         currentFutureStartIndex = targetData.futureStartIndex;
+
+        renderKpi(targetData.kpi);
 
         salesChart.data.labels = targetData.labels;
         salesChart.data.datasets[0].data = targetData.sales;
+        salesChart.data.datasets[1].data = targetData.reservedSales;
         salesChart.update();
 
         visitorsChart.data.labels = targetData.labels;
@@ -529,6 +888,9 @@
         visitorsChart.update();
       });
     });
+
+    renderKpi(chartDataByPeriod.all.kpi);
+    renderOperationsPanel();
   </script>
 </body>
 </html>

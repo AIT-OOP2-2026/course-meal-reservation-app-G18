@@ -476,7 +476,6 @@
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">コース別 売上・予約数ランキング</h2>
-          <span class="badge badge-past mock-badge">ダミー</span>
         </div>
         <div class="chart-container-sm">
           <canvas id="courseRankChart"></canvas>
@@ -502,7 +501,6 @@
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">直近の予約一覧（今日〜3日以内）</h2>
-          <span class="badge badge-future mock-badge">ダミー</span>
         </div>
         <ul class="ops-list" id="upcomingReservationsList"></ul>
       </section>
@@ -536,107 +534,20 @@
     const FUTURE_DASH_PATTERN = [6, 4];
     const BAR_BORDER_WIDTH = 1.5;
 
-    const ALL_PERIOD_FUTURE_START_INDEX = 15;
     // グラフに描く翌月以降の月数（予測は 12 ヶ月分返るが、実績が潰れないように絞る）
     const FUTURE_MONTHS_SHOWN = 3;
+    // 「年」タブで表示する過去実績の月数
+    const YEAR_PAST_MONTHS = 12;
     const COURSE_RANK_LIMIT = 5;
     // 同じ日時の予約人数が仮定席数のこの割合以上なら注意表示にする
     const NEAR_FULL_RATIO = 0.8;
     const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-    // Flask から未指定の場合は null になる（両方 null ならダミーデータを表示する）
-    const CURRENT_STATS = {{ current_stats | default(none) | tojson }};
-    const FUTURE_FORECAST = {{ future_forecast | default(none) | tojson }};
+    // app.py の index() が渡す services/stats.py の集計結果
+    const CURRENT_STATS = {{ current_stats | tojson }};
+    const FUTURE_FORECAST = {{ future_forecast | tojson }};
 
-    // 実データ規模（月 247万〜390万円前後）に寄せて調整したダミーデータ
-    const chartDataByPeriod = {
-      all: {
-        labels: [
-          "2025-10", "2025-11", "2025-12", "2026-01", "2026-02", "2026-03",
-          "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09",
-          "2026-10", "2026-11", "2026-12", "2027-01", "2027-02", "2027-03"
-        ],
-        sales: [
-          2850000, 3120000, 3890000, 2540000, 2680000, 3180000,
-          3340000, 3050000, 3620000, 3480000, 2470000, 2890000,
-          3100000, 3350000, 3780000, 2700000, 2800000, 3200000
-        ],
-        reservedSales: [
-          null, null, null, null, null, null,
-          null, null, null, null, null, null,
-          null, null, null, 1420000, 860000, 410000
-        ],
-        visitors: [
-          430, 470, 580, 390, 410, 480,
-          505, 460, 540, 520, 375, 440,
-          470, 505, 565, 410, 425, 485
-        ],
-        reservedVisitors: [
-          null, null, null, null, null, null,
-          null, null, null, null, null, null,
-          null, null, null, 215, 130, 62
-        ],
-        futureStartIndex: ALL_PERIOD_FUTURE_START_INDEX,
-        trendLength: ALL_PERIOD_FUTURE_START_INDEX,
-        kpi: {
-          actualSales: 2890000,
-          salesDeltaPct: 17.0,
-          committedForecast: 2690000,
-          cancelAdjustedForecast: 2420000,
-          avgSpend: 6568,
-          cancelRateCount: 12.3,
-          cancelRateAmount: 19.5,
-          cancelLossAmount: 480000
-        }
-      }
-    };
-
-    // モックの基準日（今日）。月初の確認は 1 日の日付に変える
-    const BASE_DATE = new Date(2026, 11, 23);
-    const YEAR_PAST_MONTHS = 12;
-    // 日ごとの増減を付けるためのダミー値（7 日周期）
-    const DAILY_SALES_PATTERN = [90000, 85000, 95000, 105000, 130000, 160000, 140000];
-    const DAILY_VISITORS_PATTERN = [14, 13, 15, 16, 20, 25, 21];
-    const DAILY_RESERVED_RATIO = 0.4;
-
-    // 当月 1 日〜基準日は実績、翌日〜月末は予測と予約済み
-    function buildMonthData() {
-      const month = BASE_DATE.getMonth() + 1;
-      const lastDay = new Date(BASE_DATE.getFullYear(), month, 0).getDate();
-      const days = Array.from({ length: lastDay }, (_, i) => i + 1);
-      const sales = days.map((_, i) => DAILY_SALES_PATTERN[i % DAILY_SALES_PATTERN.length]);
-      const visitors = days.map((_, i) => DAILY_VISITORS_PATTERN[i % DAILY_VISITORS_PATTERN.length]);
-      const reserve = values => values.map((value, i) =>
-        (i >= BASE_DATE.getDate() ? Math.round(value * DAILY_RESERVED_RATIO) : null));
-      return {
-        labels: days.map(day => `${month}/${day}`),
-        sales,
-        visitors,
-        reservedSales: reserve(sales),
-        reservedVisitors: reserve(visitors),
-        futureStartIndex: BASE_DATE.getDate()
-      };
-    }
-
-    const allData = chartDataByPeriod.all;
     const sum = values => values.reduce((total, value) => total + value, 0);
-    const monthData = buildMonthData();
-    const monthSales = sum(monthData.sales.slice(0, monthData.futureStartIndex));
-    allData.sales[allData.futureStartIndex - 1] = monthSales;
-    allData.kpi.actualSales = sum(allData.sales.slice(0, allData.futureStartIndex));
-    chartDataByPeriod.month = {
-      ...monthData,
-      kpi: {
-        actualSales: monthSales,
-        salesDeltaPct: -4.2,
-        committedForecast: 204000,
-        cancelAdjustedForecast: 184000,
-        avgSpend: 6667,
-        cancelRateCount: 10.5,
-        cancelRateAmount: 15.8,
-        cancelLossAmount: 92000
-      }
-    };
 
     // 「年」タブは実績の直近 12 ヶ月＋未来分を表示側で切り出す
     function buildYearData(data) {
@@ -660,46 +571,7 @@
       month: "今月の実績売上"
     };
 
-    const courseRankMock = {
-      labels: ["季節の特選コース", "シェフおまかせ", "ランチペア", "貸切パーティ"],
-      sales: [1420000, 980000, 620000, 480000],
-      reservations: [185, 120, 140, 24],
-      guests: [520, 310, 280, 260],
-      cancelRates: [9.7, 12.5, 7.1, 16.7]
-    };
-
-    const courseCategoryMock = {
-      labels: ["ランチ", "ディナー", "その他"],
-      values: [24.5, 61.9, 13.6],
-      sales: [857500, 2166500, 476000],
-      reservations: [150, 250, 57]
-    };
-
-    const upcomingCategoryMock = {
-      labels: ["ランチ", "ディナー", "その他"],
-      values: [22.1, 66.2, 11.7],
-      sales: [595000, 1780000, 315000],
-      reservations: [98, 190, 36]
-    };
-
-    const upcomingSummaryMock = {
-      days: 30,
-      reservationCount: 108,
-      guestCount: 402
-    };
-
-    const upcomingReservationsMock = [
-      { date: "今日 18:00", guest: "佐藤 様", party: 4, course: "シェフおまかせ", nearFull: false },
-      { date: "明日 19:00", guest: "鈴木 様", party: 14, course: "貸切パーティ", nearFull: true },
-      { date: "2日後 12:30", guest: "高橋 様", party: 2, course: "ランチペア", nearFull: false }
-    ];
-
-    const allergyAlertsMock = [
-      { date: "今日 18:00", guest: "佐藤 様", allergy: "gluten / 小麦" },
-      { date: "2日後 12:30", guest: "高橋 様", allergy: "乳製品" }
-    ];
-
-    // --- ここから実データ（get_current_stats / get_future_forecast）の変換 ---
+    // --- 集計結果（get_current_stats / get_future_forecast）を画面用の形に変換する ---
 
     // "YYYY-MM-DD" を Date に直接渡すと UTC 扱いになるため、分解してローカル日付にする
     function parseDate(text) {
@@ -717,8 +589,8 @@
       return {
         actualSales: kpi.total_sales,
         salesDeltaPct: kpi.month_over_month_rate,
-        committedForecast: upcoming ? upcoming.confirmedSales : null,
-        cancelAdjustedForecast: upcoming ? upcoming.adjustedSales : null,
+        committedForecast: upcoming.confirmedSales,
+        cancelAdjustedForecast: upcoming.adjustedSales,
         avgSpend: kpi.avg_spend_per_visitor,
         cancelRateCount: kpi.cancel_rate_by_count,
         cancelRateAmount: kpi.cancel_rate_by_sales,
@@ -728,7 +600,6 @@
     }
 
     function toUpcoming(forecast) {
-      if (!forecast) return null;
       const summary = forecast.upcoming_summary;
       return {
         days: summary.days,
@@ -758,7 +629,7 @@
       }));
       let trendLength = points.length;
       let futureStartIndex = points.length;
-      const rest = forecast ? forecast.daily_forecast : [];
+      const rest = forecast.daily_forecast;
 
       if (rest.length > 0) {
         const month = stats.base_date.slice(0, 7);
@@ -776,7 +647,7 @@
         futureStartIndex = points.length - 1;
       }
 
-      const futureMonths = forecast ? forecast.monthly_forecast.slice(0, FUTURE_MONTHS_SHOWN) : [];
+      const futureMonths = forecast.monthly_forecast.slice(0, FUTURE_MONTHS_SHOWN);
       futureMonths.forEach(item => points.push({
         label: item.month,
         sales: item.predicted_sales,
@@ -788,11 +659,11 @@
       return { ...toSeries(points, futureStartIndex, toKpi(stats.kpi, upcoming)), trendLength };
     }
 
-    function buildLiveMonthData(stats, forecast, upcoming) {
+    function buildMonthData(stats, forecast, upcoming) {
       const past = stats.daily_trend.map(item => ({
         label: formatMonthDay(parseDate(item.date)), sales: item.sales, visitors: item.visitors
       }));
-      const future = (forecast ? forecast.daily_forecast : []).map(item => ({
+      const future = forecast.daily_forecast.map(item => ({
         label: formatMonthDay(parseDate(item.date)),
         sales: item.predicted_sales,
         visitors: item.predicted_visitors,
@@ -852,49 +723,24 @@
       }));
     }
 
-    // 画面に出すデータ一式。実データがあればダミーを置き換える
-    const isLive = CURRENT_STATS !== null;
-    let periodData = chartDataByPeriod;
-    let baseDate = BASE_DATE;
-    let courseRank = courseRankMock;
-    let categoryViews = { actual: courseCategoryMock, upcoming: upcomingCategoryMock };
-    let upcomingReservations = upcomingReservationsMock;
-    let allergyAlerts = allergyAlertsMock;
-    let upcomingEmptyMessage = "直近3日以内の予約はありません";
-    let allergyEmptyMessage = "アレルギー登録のある直近予約はありません";
-
-    if (isLive) {
-      const upcoming = toUpcoming(FUTURE_FORECAST);
-      const all = buildAllData(CURRENT_STATS, FUTURE_FORECAST, upcoming);
-      periodData = {
-        all,
-        year: buildYearData(all),
-        month: buildLiveMonthData(CURRENT_STATS, FUTURE_FORECAST, upcoming)
-      };
-      baseDate = parseDate(CURRENT_STATS.base_date);
-      courseRank = toCourseRank(CURRENT_STATS.course_ranking);
-      categoryViews = {
-        actual: toCategoryData(CURRENT_STATS.category_breakdown, "sales"),
-        upcoming: toCategoryData(
-          FUTURE_FORECAST ? FUTURE_FORECAST.category_forecast : [], "confirmed_sales")
-      };
-      upcomingReservations = FUTURE_FORECAST ? toUpcomingReservations(FUTURE_FORECAST) : [];
-      allergyAlerts = FUTURE_FORECAST ? toAllergyAlerts(FUTURE_FORECAST) : [];
-      if (!FUTURE_FORECAST) {
-        // 「予約なし」と誤解させないため、未接続であることを明示する
-        upcomingEmptyMessage = "未来予測の接続後に表示されます";
-        allergyEmptyMessage = "未来予測の接続後に表示されます（未確認）";
-      }
-      document.querySelectorAll(".mock-badge").forEach(badge => badge.remove());
-    } else {
-      // ダミーの今後30日はタブによらず同じ値にする（実データの仕様に合わせる）
-      [allData.kpi, chartDataByPeriod.month.kpi].forEach(kpi => {
-        kpi.upcoming = upcomingSummaryMock;
-      });
-      chartDataByPeriod.month.kpi.committedForecast = allData.kpi.committedForecast;
-      chartDataByPeriod.month.kpi.cancelAdjustedForecast = allData.kpi.cancelAdjustedForecast;
-      chartDataByPeriod.year = buildYearData(allData);
-    }
+    // 画面に出すデータ一式
+    const upcoming = toUpcoming(FUTURE_FORECAST);
+    const all = buildAllData(CURRENT_STATS, FUTURE_FORECAST, upcoming);
+    const periodData = {
+      all,
+      year: buildYearData(all),
+      month: buildMonthData(CURRENT_STATS, FUTURE_FORECAST, upcoming)
+    };
+    const baseDate = parseDate(CURRENT_STATS.base_date);
+    const courseRank = toCourseRank(CURRENT_STATS.course_ranking);
+    const categoryViews = {
+      actual: toCategoryData(CURRENT_STATS.category_breakdown, "sales"),
+      upcoming: toCategoryData(FUTURE_FORECAST.category_forecast, "confirmed_sales")
+    };
+    const upcomingReservations = toUpcomingReservations(FUTURE_FORECAST);
+    const allergyAlerts = toAllergyAlerts(FUTURE_FORECAST);
+    const upcomingEmptyMessage = "直近3日以内の予約はありません";
+    const allergyEmptyMessage = "アレルギー登録のある直近予約はありません";
 
     let currentFutureStartIndex = periodData.all.futureStartIndex;
 
@@ -915,12 +761,6 @@
       const noteEl = document.getElementById("kpiForecastNote");
       const periodEl = document.getElementById("kpiForecastPeriod");
       const upcoming = kpi.upcoming;
-      if (!upcoming) {
-        valueEl.textContent = "-";
-        noteEl.textContent = "未来予測は未接続です";
-        periodEl.textContent = "";
-        return;
-      }
       valueEl.textContent = kpi.committedForecast.toLocaleString() + " 円";
       noteEl.textContent = `キャンセル加味着地: ${kpi.cancelAdjustedForecast.toLocaleString()} 円`;
       const from = formatMonthDay(addDays(baseDate, 1));
@@ -949,7 +789,7 @@
       renderUpcomingKpi(kpi);
 
       document.getElementById("kpiAvgSpend").textContent = kpi.avgSpend.toLocaleString() + " 円";
-      document.getElementById("kpiSpendNote").textContent = isLive ? "総売上 ÷ 総来客人数" : "総売上 ÷ 総来客人数（モック）";
+      document.getElementById("kpiSpendNote").textContent = "総売上 ÷ 総来客人数";
 
       document.getElementById("kpiCancelRate").textContent =
         `${kpi.cancelRateCount}% / ${kpi.cancelRateAmount}%`;

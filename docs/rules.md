@@ -135,7 +135,7 @@ AI を使って並行実装する際によく起きる事故（設計ズレ・�
 - **作業前の最新化とブランチ作成**: 新しい作業を始める前に必ず `git pull origin main` で最新の `main` を取り込んでから、機能ごとのブランチを作成する。
 - **承認とレビュー**: コミット・プッシュは内容を確認してから行う。`main` ブランチへ直接コミットせず、機能ごとのブランチから Pull Request を作成する。
 - **CI チェック（マージ前に必須）**: `.github/workflows/ci.yml` で `main` への push および PR に対して自動チェック（依存導入と Python 構文チェック）を実行する。CI が成功（緑）していることをマージ前提とし、失敗時はチェックをスキップ・緩和せず原因を修正する（初心者向けの見方・対処法は [docs/manual/ci_guide.md](manual/ci_guide.md) を参照）。
-- **【厳守】fork 元リポジトリへの PR 禁止**: Pull Request は必ず **自分たちのグループリポジトリ（`AIT-OOP2-2026/webapp-G18`）** 宛てに作成し、fork 元（`AIT-OOP2-2026/webapp-G00`）へは作成しない。
+- **【厳守】fork 元リポジトリへの PR 禁止**: Pull Request は必ず **自分たちのグループリポジトリ（`AIT-OOP2-2026/course-meal-reservation-app-G18`）** 宛てに作成し、fork 元（`AIT-OOP2-2026/webapp-G00`）へは作成しない。
 - **誤コミット防止**: コミット前に `git status` と `git diff` を確認し、講義資料やローカルの DB ファイル（`my_database.db` 等）、仮想環境を含めないようにする。
 
 ---

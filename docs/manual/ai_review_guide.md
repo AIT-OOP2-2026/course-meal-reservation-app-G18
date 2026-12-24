@@ -74,7 +74,7 @@ Gemini API 公式仕様（`billing.md`・`rate-limits.md`・`pricing.md`）に�
 1. [Google AI Studio](https://aistudio.google.com/) に Google アカウントでログインする。
 2. [Projects ページ](https://aistudio.google.com/projects) で、**`Billing Tier` が `Free`（`Set up billing` 未設定）のプロジェクト** を確認（または新規作成）する。
 3. [API keys ページ](https://aistudio.google.com/api-keys) で **Create API key** を押し、その Free プロジェクトに紐づくキーをコピーする。
-4. GitHub の `AIT-OOP2-2026/webapp-G18` を開き、**Settings → Secrets and variables → Actions → New repository secret** をクリックする。
+4. GitHub の `AIT-OOP2-2026/course-meal-reservation-app-G18` を開き、**Settings → Secrets and variables → Actions → New repository secret** をクリックする。
 5. 以下を入力して **Add secret** を押す：
    - **Name**: `GEMINI_API_KEY`
    - **Secret**: コピーした API キー

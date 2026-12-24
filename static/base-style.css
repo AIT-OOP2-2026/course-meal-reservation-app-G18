@@ -34,6 +34,11 @@ th {
 .breadcrumb li::after {
   content: " > ";
 }
-.breadcrumb li:nth-last-child()::after {
+.breadcrumb li:last-child::after {
   content: "";
+}
+
+/* サーバー側の入力エラー文（顧客・予約画面の赤字表示と色をそろえる） */
+.error {
+  color: red;
 }

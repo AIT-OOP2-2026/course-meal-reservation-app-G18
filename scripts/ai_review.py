@@ -304,7 +304,7 @@ def _github_request(
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": GITHUB_API_VERSION,
-        "User-Agent": "webapp-G18-gemini-ai-review",
+        "User-Agent": "course-meal-reservation-app-G18-gemini-ai-review",
     }
     data: bytes | None = None
     if payload is not None:

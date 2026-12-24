@@ -6,9 +6,10 @@
 
 コース料理を提供する飲食店向けの **店舗予約管理 Web アプリケーション** です。
 SQLite（Peewee ORM）と Flask を用いて、**顧客・コース料理・予約** の 3 つのデータ（リレーションあり）について、登録・一覧表示・編集を行います。
+トップページでは、登録されたデータを集計した分析ダッシュボードを表示します。
 
 - **第10回の開発範囲**: 顧客・コース料理・予約それぞれのデータ登録・一覧表示・編集機能の実装
-- **第11回の予定**: トップページをダッシュボード化し、予約件数・見込み売上（コース料金 × 人数）・人気コース・日別推移などの統計情報やグラフを表示する
+- **第11回の開発範囲**: トップページ（`/`）のダッシュボード化。実績売上・今後 30 日の確定見込み売上・平均客単価・キャンセル率の KPI、売上と来客数の推移（実績・予約済み・予測）、コース別ランキング、コース区分比、直近 3 日の予約一覧とアレルギー確認アラートを表示する
 
 ## メンバー構成と役割
 
@@ -34,31 +35,41 @@ SQLite（Peewee ORM）と Flask を用いて、**顧客・コース料理・予�
 │   ├── db_course.md                     # DB 設計: Course
 │   ├── db_customer.md                   # DB 設計: Customer
 │   ├── db_reservation.md                # DB 設計: Reservation
+│   ├── course.md                        # 機能実装 詳細設計書: コース料理管理
+│   ├── detail_customer-model.md         # 機能実装 詳細設計書: 顧客
+│   ├── analytics_current.md             # 第11回 設計書: 現在分析（get_current_stats）
+│   ├── analytics_forecast.md            # 第11回 設計書: 未来予測（get_future_forecast）
 │   ├── manual/                          # CI・AI レビューの仕組み説明書
 │   └── template/
-│       └── detail_template.md           # 機能実装用 詳細設計書テンプレート
+│       ├── detail_template.md           # 機能実装用 詳細設計書テンプレート
+│       └── analytics_template.md        # 第11回 集計機能の共通仕様・設計依頼書
 ├── models/                              # Peewee モデル定義（DB テーブル）
 │   ├── __init__.py                      # モデル登録・DB 初期化（MODELS）
 │   ├── db.py                            # SQLite（my_database.db）接続定義
-│   ├── customer.py                      # 顧客モデル（実装予定 / 現行サンプル: user.py）
-│   ├── course.py                        # コース料理モデル（実装予定 / 現行サンプル: product.py）
-│   └── reservation.py                   # 予約モデル（実装予定 / 現行サンプル: order.py）
+│   ├── customer.py                      # 顧客モデル（Customer）
+│   ├── course.py                        # コース料理モデル（Course）
+│   └── reservation.py                   # 予約モデル（Reservation）
 ├── routes/                              # Flask Blueprint（URL ルーティング）
 │   ├── __init__.py                      # Blueprint まとめ登録（blueprints）
-│   ├── customer.py                      # 顧客ルート（実装予定 / 現行サンプル: user.py）
-│   ├── course.py                        # コース料理ルート（実装予定 / 現行サンプル: product.py）
-│   └── reservation.py                   # 予約ルート（実装予定 / 現行サンプル: order.py）
+│   ├── customer.py                      # 顧客の一覧・登録・編集（/customers/）
+│   ├── course.py                        # コース料理の一覧・登録・編集（/courses/）
+│   └── reservation.py                   # 予約の一覧・登録・編集（/reservations/）
+├── services/
+│   └── stats.py                         # 集計処理（現在分析 get_current_stats・未来予測 get_future_forecast）
 ├── scripts/
 │   └── ai_review.py                     # Gemini API 無料枠レビュー実行スクリプト
 ├── static/
-│   └── base-style.css                   # 共通スタイルシート
+│   └── base-style.css                   # 一覧・登録・編集画面の共通スタイルシート
 ├── templates/                           # HTML テンプレート（Jinja2）
-│   ├── index.html                       # トップページ（第11回でダッシュボード化予定）
-│   ├── customer_{list,add,edit}.html    # 顧客画面（実装予定 / 現行サンプル: user_*.html）
-│   ├── course_{list,add,edit}.html      # コース画面（実装予定 / 現行サンプル: product_*.html）
-│   └── reservation_{list,add,edit}.html # 予約画面（実装予定 / 現行サンプル: order_*.html）
+│   ├── index.html                       # トップページ（集計ダッシュボード、Chart.js v4）
+│   ├── customer_{list,add,edit}.html    # 顧客画面
+│   ├── course_{list,add,edit}.html      # コース料理画面
+│   └── reservation_{list,add,edit}.html # 予約画面
 ├── tests/
-│   └── test_ai_review.py                # ユニットテスト
+│   ├── test_smoke.py                    # 主要画面と DB 連携の通しテスト
+│   ├── test_stats_current.py            # 現在分析の単体テスト
+│   ├── test_stats_forecast.py           # 未来予測の単体テスト
+│   └── test_ai_review.py                # AI レビュースクリプトの単体テスト
 ├── app.py                               # Flask アプリ本体・エントリポイント
 ├── requirements.txt                     # Python 依存パッケージ一覧
 ├── .python-version                      # 使用 Python バージョン（3.14.4）
@@ -85,23 +96,36 @@ SQLite（Peewee ORM）と Flask を用いて、**顧客・コース料理・予�
 
 ## 動作条件: require
 
-```bash
-python 3.14 or higher
+```text
+Python 3.14.4（.python-version で固定）
 
-# python lib
+# Python ライブラリ（requirements.txt）
 Flask==3.1.3
 peewee==4.5.3
 ```
 
+- トップページのグラフ描画ライブラリ（Chart.js v4）を CDN から読み込むため、ブラウザがインターネットに接続できる必要があります。
+
 ## パッケージの導入
 
+Python 3.14.4 でプロジェクト専用の仮想環境（`.venv`）を作り、その中に依存パッケージを入れます。
+
 ```bash
-pip install -r requirements.txt
+# pyenv を使う場合、このフォルダでは .python-version により 3.14.4 が選ばれます
+python --version                 # Python 3.14.4 と表示されることを確認
+python -m venv .venv
+source .venv/bin/activate        # Windows は .venv\Scripts\activate
+python -m pip install -r requirements.txt
 ```
 
 ## 使い方: usage
 
 ```bash
+$ source .venv/bin/activate      # Windows は .venv\Scripts\activate
 $ python app.py
 # ブラウザで "http://localhost:8080" にアクセス
 ```
+
+- トップページ（`/`）に集計ダッシュボードが表示されます。上部の「全期間／年／1ヶ月分」で表示期間を、コース区分比の「実績／今後30日」で集計対象を切り替えられます。
+- 左のサイドバーから、予約・顧客・コース料理の登録画面と一覧画面へ移動できます。一覧の「編集」から登録内容を変更できます。
+- データは、`python app.py` を実行したフォルダの `my_database.db`（SQLite）に保存されます。テーブルは起動時に自動で作られます。

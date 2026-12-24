@@ -311,7 +311,7 @@ def get_current_stats(base_date: date | datetime | None = None) -> dict:
     monthly_totals: dict[tuple[int, int], dict[str, int]] = {}
     daily_totals: dict[date, dict[str, int]] = {}
     course_totals: dict[int, dict] = {}
-    
+
     category_totals: dict[str, dict[str, int]] = {
         category: {"sales": 0, "reservation_count": 0, "guest_count": 0}
         for category in ALLOWED_CATEGORIES

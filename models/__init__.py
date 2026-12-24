@@ -1,4 +1,3 @@
-from peewee import SqliteDatabase
 from .db import db
 from .customer import Customer
 from .course import Course

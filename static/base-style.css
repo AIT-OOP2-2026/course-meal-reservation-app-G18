@@ -34,6 +34,6 @@ th {
 .breadcrumb li::after {
   content: " > ";
 }
-.breadcrumb li:nth-last-child()::after {
+.breadcrumb li:last-child::after {
   content: "";
 }

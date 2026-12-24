@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import re
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import urlparse
@@ -19,6 +21,8 @@ from models.reservation import (
     STATUS_RESERVED,
     STATUS_VISITED,
 )
+from routes.reservation import DATETIME_INPUT_FORMAT
+from services.stats import JST
 
 SAMPLE_CUSTOMER_NAME = "テスト太郎"
 SAMPLE_CUSTOMER_PHONE = "090-1234-5678"
@@ -35,6 +39,19 @@ INITIAL_PARTY_SIZE = 2
 SECOND_PARTY_SIZE = 4
 UPDATED_PARTY_SIZE = 3
 NON_EXISTENT_ID = 99999
+# トップページ（ダッシュボード）のサイドバーにあるリンク先
+INDEX_SIDEBAR_LINKS = {
+    "/",
+    "/reservations/add",
+    "/reservations/",
+    "/customers/add",
+    "/customers/",
+    "/courses/add",
+    "/courses/",
+}
+# 日付が変わる瞬間に実行しても集計対象の内外が入れ替わらないよう、基準日から 1 日以上離す
+PAST_VISIT_OFFSET = timedelta(days=1)
+UPCOMING_RESERVATION_OFFSET = timedelta(days=2)
 
 
 def _redirect_path(response) -> str:
@@ -50,6 +67,14 @@ def _extract_select_html(html: str, select_name: str) -> str:
     if match is None:
         return ""
     return match.group(1)
+
+
+def _extract_embedded_json(html: str, variable_name: str) -> dict | None:
+    """トップページの <script> に埋め込まれた `const <変数名> = <JSON>;` を取り出す。"""
+    match = re.search(rf"const {re.escape(variable_name)} = (.+?);\n", html)
+    if match is None:
+        return None
+    return json.loads(match.group(1))
 
 
 class TestAppSmokeFlow(unittest.TestCase):
@@ -128,7 +153,7 @@ class TestAppSmokeFlow(unittest.TestCase):
         index_html = res_index.get_data(as_text=True)
 
         links = re.findall(r'<a[^>]*href="([^"]*)"', index_html)
-        self.assertEqual(set(links), {"/customers/", "/courses/", "/reservations/"})
+        self.assertEqual(set(links), INDEX_SIDEBAR_LINKS)
 
         for path in links:
             res = self.client.get(path)
@@ -140,6 +165,47 @@ class TestAppSmokeFlow(unittest.TestCase):
         self.assertIn("顧客を登録", add_html)
         self.assertIn("コース料理を登録", add_html)
 
+    def test_index_dashboard_embeds_current_and_future_stats(self) -> None:
+        customer, course = self._create_customer_and_course()
+        now = datetime.now(JST)
+        reservations = [
+            (now - PAST_VISIT_OFFSET, INITIAL_PARTY_SIZE, STATUS_VISITED),
+            (now + UPCOMING_RESERVATION_OFFSET, SECOND_PARTY_SIZE, STATUS_RESERVED),
+        ]
+        for reserved_at, party_size, status in reservations:
+            res = self.client.post(
+                "/reservations/add",
+                data={
+                    "customer_id": str(customer.id),
+                    "course_id": str(course.id),
+                    "reserved_at": reserved_at.strftime(DATETIME_INPUT_FORMAT),
+                    "party_size": str(party_size),
+                    "status": status,
+                },
+            )
+            self.assertEqual(res.status_code, HTTPStatus.FOUND)
+
+        res_index = self.client.get("/")
+        self.assertEqual(res_index.status_code, HTTPStatus.OK)
+        index_html = res_index.get_data(as_text=True)
+        current_stats = _extract_embedded_json(index_html, "CURRENT_STATS")
+        future_forecast = _extract_embedded_json(index_html, "FUTURE_FORECAST")
+        self.assertIsNotNone(current_stats)
+        self.assertIsNotNone(future_forecast)
+        assert current_stats is not None
+        assert future_forecast is not None
+
+        # 過去の来店済みは実績にだけ、未来の予約済みは今後 30 日の見込みにだけ数えられる
+        self.assertTrue(current_stats["has_data"])
+        self.assertEqual(
+            current_stats["kpi"]["total_sales"], SAMPLE_COURSE_PRICE * INITIAL_PARTY_SIZE
+        )
+        upcoming = future_forecast["upcoming_summary"]
+        self.assertEqual(upcoming["reservation_count"], 1)
+        self.assertEqual(upcoming["confirmed_sales"], SAMPLE_COURSE_PRICE * SECOND_PARTY_SIZE)
+        self.assertEqual(upcoming["guest_count"], SECOND_PARTY_SIZE)
+        self.assertEqual(current_stats["base_date"], future_forecast["base_date"])
+
     def test_old_sample_routes_are_removed(self) -> None:
         for path in ("/users/", "/products/", "/orders/"):
             res = self.client.get(path)
@@ -149,13 +215,13 @@ class TestAppSmokeFlow(unittest.TestCase):
         customer, course = self._create_customer_and_course()
 
         res_index = self.client.get("/")
-        match = re.search(r'<a[^>]*href="([^"]*)"[^>]*>予約</a>', res_index.get_data(as_text=True))
+        match = re.search(r'<a[^>]*href="([^"]*)"[^>]*>予約一覧</a>', res_index.get_data(as_text=True))
         self.assertIsNotNone(match)
         assert match is not None
         reservation_list_path = match.group(1)
         self.assertEqual(reservation_list_path, "/reservations/")
 
-        # トップページ「予約」リンク先の追加画面に、登録直後の顧客とコースが出ることを確認
+        # トップページ「予約一覧」リンク先の追加画面に、登録直後の顧客とコースが出ることを確認
         res_add_page = self.client.get(f"{reservation_list_path}add")
         self.assertEqual(res_add_page.status_code, HTTPStatus.OK)
         add_html = res_add_page.get_data(as_text=True)
